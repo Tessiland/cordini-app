@@ -4,6 +4,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getProdottiFiniti } from './prodotto-finito.js';
 import { sbloccaAudio, suonoOk, suonoErrore } from './audio-mobile.js';
+import { confrontaUbicazioni } from './ubicazione.js';
 
 let db, operatoreCorrente;
 let sessioneId      = null;
@@ -109,7 +110,7 @@ function buildPickingList() {
         sku:              item.sku,
         nome:             pf?.nome ?? item.nome ?? '—',
         colore,
-        ubicazione:       pf?.ubicazione ?? '—',
+        ubicazione:       pf?.ubicazione?.trim() || '',
         idProdottoFinito: item.idProdottoFinito,
         qtyRichiesta:     item.qtyRichiesta,
         qtyPrelevata,
@@ -118,15 +119,13 @@ function buildPickingList() {
       };
     });
 
-  // Ordina per ubicazione (completati in fondo), senza ubicazione alla fine del gruppo
+  // Ordina per ubicazione naturale (AB-2 prima di AB-10), completati in fondo,
+  // senza ubicazione alla fine del gruppo
   pickingList.sort((a, b) => {
     if (a.completato !== b.completato) return a.completato ? 1 : -1;
-    const ubA = a.ubicazione?.trim() || null;
-    const ubB = b.ubicazione?.trim() || null;
-    if (!ubA && !ubB) return a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' });
-    if (!ubA) return 1;
-    if (!ubB) return -1;
-    return ubA.localeCompare(ubB, 'it', { sensitivity: 'base' });
+    const cmp = confrontaUbicazioni(a.ubicazione, b.ubicazione);
+    if (cmp !== 0) return cmp;
+    return a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' });
   });
 
   itemIdx = pickingList.findIndex(i => !i.completato);
@@ -156,7 +155,7 @@ function aggiornaUI() {
   document.getElementById('picking-item-nome').textContent       = item.nome;
   document.getElementById('picking-item-colore').textContent     = item.colore;
   document.getElementById('picking-item-sku').textContent        = item.sku;
-  document.getElementById('picking-item-ubicazione').textContent = item.ubicazione;
+  document.getElementById('picking-item-ubicazione').textContent = item.ubicazione || '—';
   document.getElementById('picking-qty-done').textContent        = item.qtyPrelevata;
   document.getElementById('picking-qty-totale').textContent      = item.qtyRichiesta;
 
@@ -416,7 +415,7 @@ async function eseguiPrelievo(item, qty) {
     idProdottoFinito: item.idProdottoFinito,
     nomeProdotto:     item.nome,
     colore:           item.colore,
-    ubicazione:       item.ubicazione,
+    ubicazione:       item.ubicazione || '—',
     qtyRichiesta:     item.qtyRichiesta,
     qtyPrelevata:     qty,
     completoItem:     itemCompleto,
@@ -652,7 +651,7 @@ function stampaDistinta() {
       <td>${r.nome}</td>
       <td>${r.colore}</td>
       <td>${r.sku}</td>
-      <td>${r.ubicazione}</td>
+      <td>${r.ubicazione || '—'}</td>
       <td class="tc">${r.qtyRichiesta}</td>
       <td class="tc"><b>${r.qtyConsegnata}</b></td>
       <td class="tc">${anomalia ? '<span class="distinta-alert">⚠️</span>' : '✓'}</td>

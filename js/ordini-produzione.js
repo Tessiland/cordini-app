@@ -5,6 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getProdottiFiniti } from './prodotto-finito.js';
 import { avviaPickingMobile } from './picking-mobile.js';
+import { confrontaUbicazioni } from './ubicazione.js';
 
 let db;
 let operatoreCorrente = 'Operatori';
@@ -50,15 +51,10 @@ function sortItems(items) {
     if (ga !== gb) return ga - gb;
 
     if (ga === 0) {
-      // Disponibili: ordina per ubicazione
+      // Disponibili: ordina per ubicazione (naturale: AB-2 prima di AB-10, senza ubicazione in fondo)
       const pfA = pfCache.find(p => p.id === a.idProdottoFinito);
       const pfB = pfCache.find(p => p.id === b.idProdottoFinito);
-      const ubA = pfA?.ubicazione?.trim() || null;
-      const ubB = pfB?.ubicazione?.trim() || null;
-      if (!ubA && !ubB) return (a.nome ?? '').localeCompare(b.nome ?? '', 'it', { sensitivity: 'base' });
-      if (!ubA) return 1;
-      if (!ubB) return -1;
-      const cmp = ubA.localeCompare(ubB, 'it', { sensitivity: 'base' });
+      const cmp = confrontaUbicazioni(pfA?.ubicazione, pfB?.ubicazione);
       if (cmp !== 0) return cmp;
     }
 
