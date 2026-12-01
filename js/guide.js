@@ -66,7 +66,7 @@ const GUIDE = {
       { ic: 'fa-truck-ramp-box', txt: '<b>Arrivata</b> — battesimo merce: aggiorna la disponibilità e chiude la voce dell\'ordine. Quando è arrivato tutto, dalla scheda del filato sparisce anche il bollino della spedizione' },
       { ic: 'fa-calendar-check', txt: '<b>Bollino di spedizione</b> — sulla scheda del filato dice quando è prevista la spedizione di un ordine già confermato dal fornitore' },
       { ic: 'fa-folder',         txt: '<b>Cartella Output</b> — collegala per salvare automaticamente i testi degli ordini come file .txt' },
-      { ic: 'fa-trash',          txt: '<b>Cancella ordine</b> — ripristina automaticamente la quantità ordinata nel magazzino' },
+      { ic: 'fa-trash',          txt: '<b>Cancella ordine</b> — toglie da «ordinato» solo ciò che non è ancora arrivato (mai sotto zero); data e bollino di spedizione restano se lo stesso prodotto ha un altro ordine in arrivo' },
     ]
   },
 
