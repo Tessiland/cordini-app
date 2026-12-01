@@ -529,26 +529,43 @@ async function registraArrivo(productId, orderId, itemIndex, quantity, unita, no
 }
 
 // ─── Cancella ordine ──────────────────────────────────────────────
+// Quanto togliere da «ordinato», prodotto per prodotto: solo le righe
+// non ancora arrivate (quelle arrivate l'hanno già tolto «Arrivata»).
+function daTogliereDallOrdine(prodotti) {
+  const daTogliere = new Map();
+  for (const p of prodotti ?? []) {
+    if (p.ricevuto || !p.idProdotto || !(p.quantitaOrdinata > 0)) continue;
+    daTogliere.set(p.idProdotto, (daTogliere.get(p.idProdotto) ?? 0) + p.quantitaOrdinata);
+  }
+  return daTogliere;
+}
+
 async function cancellaOrdine(ordineId) {
-  if (!confirm("Cancellare l'ordine? La quantità ordinata verrà ripristinata nel magazzino.")) return;
+  if (!confirm("Cancellare l'ordine? Le quantità non ancora arrivate verranno tolte da «ordinato».")) return;
   if (!confirm("Conferma definitiva: cancellare l'ordine?")) return;
 
   try {
     const ordineRef = doc(db, "ordini", ordineId);
-    const ordineDoc = await getDoc(ordineRef);
-    if (!ordineDoc.exists()) return;
+    await runTransaction(db, async t => {
+      const ordineSnap = await t.get(ordineRef);
+      if (!ordineSnap.exists()) return;
 
-    const batch = writeBatch(db);
-    for (const p of ordineDoc.data().prodotti ?? []) {
-      if (p.idProdotto && p.quantitaOrdinata > 0) {
-        batch.update(doc(db, "prodotti", p.idProdotto), {
-          quantitaOrdinata:    increment(-p.quantitaOrdinata),
-          dataSpedizione: null
+      const daTogliere = daTogliereDallOrdine(ordineSnap.data().prodotti);
+      const refs  = [...daTogliere.keys()].map(id => doc(db, "prodotti", id));
+      const snaps = await Promise.all(refs.map(r => t.get(r)));
+
+      snaps.forEach((snap, i) => {
+        if (!snap.exists()) return;
+        const prima = snap.data().quantitaOrdinata ?? 0;
+        const dopo  = Math.max(0, prima - daTogliere.get(refs[i].id));
+        t.update(refs[i], {
+          quantitaOrdinata: dopo,
+          // data e bollino si tolgono solo se non resta altro in arrivo
+          ...(dopo === 0 ? { dataSpedizione: null, notaConsegna: '' } : {})
         });
-      }
-    }
-    batch.delete(ordineRef);
-    await batch.commit();
+      });
+      t.delete(ordineRef);
+    });
   } catch (err) {
     console.error("Errore cancellazione ordine:", err);
     alert(`Errore durante la cancellazione: ${err.message}`);
