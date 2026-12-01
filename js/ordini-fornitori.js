@@ -513,7 +513,9 @@ async function registraArrivo(productId, orderId, itemIndex, quantity, unita, no
       t.update(productRef, {
         quantitaDisponibile:  attualeDisp + quantitaDaCaricare,
         quantitaOrdinata:     nuovoOrdinato,
-        dataSpedizione: nuovoOrdinato === 0 ? null : prodSnap.data().dataSpedizione ?? null
+        dataSpedizione: nuovoOrdinato === 0 ? null : prodSnap.data().dataSpedizione ?? null,
+        // la nota di consegna («Spedizione settimana 50…») non serve più quando è arrivato tutto
+        ...(nuovoOrdinato === 0 ? { notaConsegna: '' } : {})
       });
 
       const prodotti = [...ordSnap.data().prodotti];

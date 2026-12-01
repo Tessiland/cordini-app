@@ -348,11 +348,21 @@ function onScanSuccess(barcode) {
     return;
   }
 
-  const qty = parseInt(document.getElementById('picking-qty-input').value, 10) || 30;
+  const campoPezzi = document.getElementById('picking-qty-input');
+  const qty = parseInt(campoPezzi.value, 10) || 30;
 
+  if (pezziSbagliati(item, campoPezzi.value, qty)) {
+    suonoErrore();
+    alert(AVVISO_PEZZI_SBAGLIATI);
+    aggiornaUI();   // rimette nel campo il numero giusto e torna alla scansione
+    return;
+  }
+
+  const residuo = item.qtyRichiesta - item.qtyPrelevata;
   document.getElementById('picking-confirm-msg').textContent = `${item.nome} — ${item.colore}`;
   document.getElementById('picking-confirm-riepilogo').textContent =
-    `Stai prelevando ${qty} pz${qty % 30 !== 0 ? ' ⚠️ (quantità anomala)' : ''}`;
+    `Stai prelevando ${qty} pz${qty % 30 !== 0 ? ' ⚠️ (quantità anomala)' : ''}` +
+    (qty > residuo ? ` ⚠️ l'ordine ne chiede ancora ${Math.max(0, residuo)}` : '');
 
   // Nasconde solo i controlli di scan, non la card prodotto
   ['picking-main-actions', 'picking-hid-wrap', 'picking-scanner-wrap'].forEach(id =>
@@ -363,11 +373,35 @@ function onScanSuccess(barcode) {
   document.getElementById('picking-confirm-wrap').classList.remove('hidden');
 }
 
+// ─── Pezzi impossibili ────────────────────────────────────────────
+// Il 23/10/2026 il codice 6249 letto dal palmare è finito nel campo dei pezzi
+// («6249» + «30») e il prelievo è stato registrato come 624.930 rocche.
+// Si blocca se nel campo c'è il codice del prodotto o un numero che nessun prelievo raggiunge.
+const PEZZI_IMPOSSIBILI = 2000;
+const AVVISO_PEZZI_SBAGLIATI =
+  'Hai letto il codice a barre nel campo dei pezzi.\nHo rimesso il numero giusto: controllalo e scansiona di nuovo.';
+
+function pezziSbagliati(item, testo, qty) {
+  const sku = String(item.sku ?? '');
+  return qty >= PEZZI_IMPOSSIBILI || (sku.length >= 4 && String(testo).includes(sku));
+}
+
 // ─── Conferma prelievo ────────────────────────────────────────────
 async function confermaScan() {
   const item = pickingList[itemIdx];
-  const qty  = parseInt(document.getElementById('picking-qty-input').value, 10);
+  const campoPezzi = document.getElementById('picking-qty-input');
+  const qty  = parseInt(campoPezzi.value, 10);
   if (!item || !qty || qty < 1) return;
+
+  if (pezziSbagliati(item, campoPezzi.value, qty)) {
+    suonoErrore();
+    alert(AVVISO_PEZZI_SBAGLIATI);
+    aggiornaUI();
+    return;
+  }
+  const residuo = item.qtyRichiesta - item.qtyPrelevata;
+  if (qty > residuo &&
+      !confirm(`L'ordine ne chiede ancora ${Math.max(0, residuo)}, stai prelevando ${qty}. Confermi?`)) return;
 
   const btn = document.getElementById('picking-confirm-ok');
   btn.disabled = true;
