@@ -510,11 +510,14 @@ export function ordiniInArrivo(stato) {
 }
 
 /**
- * Arrivo di un ordine. righe = [{ indice, box? }]: le righe che Alessandro ha segnato
+ * Arrivo di un ordine. righe = [{ indice, box?, chili? }]: le righe che Alessandro ha segnato
  * come arrivate. Per le righe a box, senza numero valgono i box ordinati; con un numero
  * più basso è un arrivo a metà (il resto rimane da arrivare); più alto, si chiede due volte.
- * Per le righe a chili i box li dice lui. Ritorna «conferma», oppure «numero» (con
- * l'indice della riga di cui mancano i box), oppure un rifiuto.
+ * Per le righe a chili servono due numeri, tutti e due detti da lui: i chili arrivati
+ * (di solito tutti quelli ordinati) e i box in cui sono arrivati. Se mancano almeno i chili
+ * di un box, il resto rimane da arrivare; una differenza più piccola chiude la riga (il
+ * filato arriva a box interi). Ritorna «conferma», oppure «numero» (con l'indice della riga
+ * e il campo che manca: 'chili' o 'box'), oppure un rifiuto.
  */
 export function arrivo(stato, { idOrdine, righe, sicuro = false }, limiti = LIMITI) {
   const ordine = (stato.ordini ?? []).find(o => o.id === idOrdine);
@@ -531,25 +534,43 @@ export function arrivo(stato, { idOrdine, righe, sicuro = false }, limiti = LIMI
     const mp = stato.prodotti.find(x => x.id === linea.idProdotto);
     if (!mp) return rifiuto(`Il filato ${maiuscole(linea.nome)} non è più in magazzino.`, 'Va sistemato dal Menu completo.', 'righe');
     const aChili = String(linea.unita).toUpperCase() === 'KG', nome = maiuscole(linea.nome), ordinati = linea.quantitaOrdinata ?? 0;
+    // riga a chili: prima i chili arrivati, poi i box in cui sono arrivati. Nessuno dei due si dà per buono.
+    const chili = aChili ? r.chili : null;
+    if (aChili && chili == null) return { esito: 'numero', unita: 'chili', campo: 'chili', indice: r.indice, tutti: intero(ordinati) ? ordinati : null,
+      domanda: `${nome}: ordinati ${ordinati} chili. Quanti ne sono arrivati?`, sotto: 'I chili scritti sul documento di consegna, senza virgola.' };
+    if (aChili && !intero(chili)) return { esito: 'numero', unita: 'chili', campo: 'chili', indice: r.indice, tutti: intero(ordinati) ? ordinati : null, domanda: `Non ho capito. ${nome}: quanti chili sono arrivati?` };
+    if (aChili && chili >= limiti.ordineKgImpossibile) return rifiuto(`${chili} chili di ${nome} non possono essere giusti.`, 'Ridimmi il numero.');
+    const perBox = aChili && mp.kgPerCartone > 0 ? mp.kgPerCartone : null;      // i chili di un box di questo filato, dalla sua scheda
+    const circa = perBox ? Math.max(1, Math.round(chili / perBox)) : null;
     const box = aChili ? r.box : (r.box ?? ordinati);
-    if (aChili && box == null) return { esito: 'numero', unita: 'box', indice: r.indice, domanda: `${nome}: sono ${ordinati} chili. Quanti box sono?` };
-    if (!intero(box)) return { esito: 'numero', unita: 'box', indice: r.indice, domanda: `Non ho capito. ${nome}: quanti box sono?` };
+    if (aChili && box == null) return { esito: 'numero', unita: 'box', campo: 'box', indice: r.indice, domanda: `${nome}: ${chili} chili. Quanti box sono?`,
+      ...(perBox ? { sotto: `Di solito un box è da ${perBox} chili: sarebbero circa ${circa}.` } : {}) };
+    if (!intero(box)) return { esito: 'numero', unita: 'box', campo: 'box', indice: r.indice, domanda: `Non ho capito. ${nome}: quanti box sono?` };
     if (box >= limiti.boxImpossibile) return rifiuto(`${box} box di ${nome} non possono essere giusti.`, 'Ridimmi il numero.');
-    const attesi = aChili && mp.kgPerCartone ? ordinati / mp.kgPerCartone : null;
-    const troppi = aChili ? box > Math.max(limiti.boxSolito, attesi ? Math.ceil(attesi * 1.5) : 0) : box > ordinati;
-    pulite.push({ indice: r.indice, idProdotto: linea.idProdotto, box, nome, aChili, ordinati, resto: aChili ? 0 : Math.max(0, ordinati - box), troppi });
+    // i box che ci si aspetta per quei chili: se il numero detto è lontano (troppi o troppo pochi), si chiede due volte
+    const attesi = perBox ? chili / perBox : null;
+    const boxStrani = !aChili ? false : attesi ? (box > Math.max(Math.ceil(attesi * 1.5), Math.ceil(attesi) + 1) || box < Math.floor(attesi / 1.5)) : box > limiti.boxSolito;
+    const chiliStrani = aChili && chili > Math.ceil(ordinati * 1.2);              // più chili dell'ordinato, oltre la tolleranza di una consegna
+    const mancano = aChili ? ordinati - chili : 0;
+    const resto = aChili ? (mancano >= (perBox ?? 1) ? mancano : 0) : Math.max(0, ordinati - box);
+    pulite.push({ indice: r.indice, idProdotto: linea.idProdotto, box, chili, nome, aChili, ordinati, resto, perBox, chiliStrani, boxStrani, troppi: aChili ? (chiliStrani || boxStrani) : box > ordinati });
   }
   const strana = pulite.find(x => x.troppi);
   const molto = !!strana && sicuro !== true;
-  const restano = [...pulite.filter(x => x.resto > 0).map(x => `${x.nome} (${x.resto} box)`), ...linee.filter((l, i) => !l.ricevuto && !visti.has(i)).map(l => maiuscole(l.nome))];
-  const elenco = pulite.map(x => `${x.nome} ${x.box} box${x.resto > 0 ? ` su ${x.ordinati} ordinati` : ''}`).join(', ');
+  const restano = [...pulite.filter(x => x.resto > 0).map(x => `${x.nome} (${x.resto} ${x.aChili ? 'chili' : 'box'})`), ...linee.filter((l, i) => !l.ricevuto && !visti.has(i)).map(l => maiuscole(l.nome))];
+  const elenco = pulite.map(x => x.aChili ? `${x.nome} ${x.chili} chili in ${x.box} box${x.chili !== x.ordinati ? ` su ${x.ordinati} ordinati` : ''}`
+    : `${x.nome} ${x.box} box${x.resto > 0 ? ` su ${x.ordinati} ordinati` : ''}`).join(', ');
+  const dubbio = !strana ? '' : !strana.aChili ? `${strana.box} box di ${strana.nome} sono più dei ${strana.ordinati} ordinati. Sei sicuro?`
+    : strana.chiliStrani ? `${strana.chili} chili di ${strana.nome} sono più dei ${strana.ordinati} ordinati. Sei sicuro?`
+    : strana.perBox ? `${strana.box} box per ${strana.chili} chili di ${strana.nome}: di solito un box è da ${strana.perBox} chili. Sei sicuro?`
+    : `${strana.box} box di ${strana.nome} sono tanti. Sei sicuro?`;
   return {
     esito: 'conferma',
     cartello: { op: 'arrivo', etichetta: 'ARRIVO MERCE', cosa: 'Ordine', nome: `${ordine.idFornitore}`, molto,
-      righe: pulite.map(x => ({ nome: x.nome, box: x.box, ordinati: x.aChili ? null : x.ordinati, resto: x.resto })), restano,
-      dire: molto ? (strana.aChili ? `${strana.box} box di ${strana.nome} sono tanti. Sei sicuro?` : `${strana.box} box di ${strana.nome} sono più dei ${strana.ordinati} ordinati. Sei sicuro?`)
-        : `Carico ${elenco}.${restano.length ? ` Resta da arrivare ${restano.join(', ')}.` : ''} Confermi?`,
+      righe: pulite.map(x => ({ nome: x.nome, box: x.box, ordinati: x.aChili ? null : x.ordinati, resto: x.resto, ...(x.aChili ? { chili: x.chili, chiliOrdinati: x.ordinati } : {}) })), restano,
+      dire: molto ? dubbio : `Carico ${elenco}.${restano.length ? ` Resta da arrivare ${restano.join(', ')}.` : ''} Confermi?`,
       sotto: 'Registro solo dopo il tuo Sì.' },
-    azione: { tipo: 'arrivo', idOrdine, righe: pulite.map(x => ({ indice: x.indice, box: x.box, idProdotto: x.idProdotto, ordinati: x.ordinati })) },   // filato e ordinati: le scritture controllano che la riga sia ancora quella del cartello
+    // filato e ordinati: le scritture controllano che la riga sia ancora quella del cartello; chili e resto: registrano proprio quello che il cartello ha detto
+    azione: { tipo: 'arrivo', idOrdine, righe: pulite.map(x => ({ indice: x.indice, box: x.box, idProdotto: x.idProdotto, ordinati: x.ordinati, ...(x.aChili ? { chili: x.chili, resto: x.resto } : {}) })) },
   };
 }

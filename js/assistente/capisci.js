@@ -114,7 +114,9 @@ export function capisci(frase, stato, { modo = null } = {}) {
   const verbi = new Set(d.parole), primoVerbo = w.findIndex(x => verbi.has(x));
 
   // una domanda… a meno che prima della domanda ci sia un comando intero («ho preso due box di nero, quanti ne restano?»)
-  const forte = t.match(DOMANDA_FORTE), doveDomanda = forte ? t.slice(0, forte.index).split(' ').filter(Boolean).length : Infinity;
+  // («tutto quanto», «tutti quanti» non sono una domanda: «è arrivato tutto quanto»)
+  const tD = t.replace(/\btutt([oaie]) quant[oaie]\b/g, 'tutt$1');
+  const forte = tD.match(DOMANDA_FORTE), doveDomanda = forte ? tD.slice(0, forte.index).split(' ').filter(Boolean).length : Infinity;
   const comandoIntero = !!d.operazione && d.operazione !== 'arrivo' && (pf.prodotti.length > 0 || mp.length > 0) && quantita != null && primoVerbo >= 0 && primoVerbo < doveDomanda
     && !/\?\s*$/.test(testo) && L.numeri.some(n => n.ruolo === 'quantita' && n.conUnita);   // scritta col «?» resta una domanda; «ho fatto due conti» non è una quantità
   if (!comandoIntero && (/\?\s*$/.test(testo) || forte || (DOMANDA_DEBOLE.test(t) && !d.operazione))) {
@@ -131,7 +133,10 @@ export function capisci(frase, stato, { modo = null } = {}) {
   let famiglia = d.operazione, scelta = false;
   // «è arrivato l'ordine di Indorama», «sono arrivati i box che avevo ordinato»: è merce arrivata, non un ordine nuovo.
   // Se invece l'ordine è detto prima dell'arrivo («ho ordinato tre box, arrivati…») non si capisce: si chiede.
-  const doveArrivo = w.findIndex(x => /^(arrivat[oaie]|giunt[oai]|ricevut[oaie]|consegnat[oaie]|portat[oaie]|venut[oaie])$/.test(x)), doveOrdine = w.findIndex(x => /^(ordinat[oaie]|ordinare|ordino|ordine)$/.test(x));
+  // «consegnato» e «portato» valgono solo quando la merce la portano a lui («mi hanno portato…», «ci hanno consegnato…», «è stato consegnato…»):
+  // «ho consegnato l'ordine all'hub» è un'altra cosa
+  const portataQui = /\b(mi|ci) (ha|hanno) (consegnat|portat)|\b(e|sono) stat[oaie] (consegnat|portat)/.test(t);
+  const doveArrivo = w.findIndex(x => /^(arrivat[oaie]|giunt[oai]|ricevut[oaie]|venut[oaie])$/.test(x) || (portataQui && /^(consegnat[oaie]|portat[oaie])$/.test(x))), doveOrdine = w.findIndex(x => /^(ordinat[oaie]|ordinare|ordino|ordine)$/.test(x));
   if (doveArrivo >= 0 && doveOrdine >= 0) {
     if (doveArrivo > doveOrdine) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'È merce arrivata, o un ordine che hai fatto?', fornitori: fornitoriDetti(testo, filati),
       voci: [{ op: 'arrivo', testo: 'È arrivata merce', sotto: 'apro l\'ordine in arrivo' }, { op: 'ordine_filato', testo: 'Ho fatto un ordine', sotto: 'lo segno in arrivo' }] };
@@ -139,7 +144,9 @@ export function capisci(frase, stato, { modo = null } = {}) {
   }
   // «non ho preso…», «non ho caricato…», «ho sbagliato a caricare…»: non si registra niente
   // (gli arrivi al negativo li legge il dialogo, riga per riga)
-  const sbaglio = /\b(ho sbagliato|mi sono sbagliato|abbiamo sbagliato|per sbaglio|per errore)\b/.test(t);
+  // («mi hanno portato l'ordine sbagliato», «ho caricato le rocche sbagliate»: racconta un errore, non c'è niente da registrare)
+  const sbaglio = /\b(ho sbagliato|mi sono sbagliato|abbiamo sbagliato|per sbaglio|per errore|sbagliat[oaie])\b/.test(t);
+  if (famiglia === 'arrivo' && /\bsbagliat[oaie]\b/.test(t)) return { tipo: 'negazione' };
   if (famiglia && famiglia !== 'arrivo' && (sbaglio || w.some((x, i) => verbi.has(x) && w.slice(Math.max(0, i - 3), i).some(y => y === 'non' || y === 'mai')))) return { tipo: 'negazione' };
   if (famiglia === 'piu') {
     // «ho fatto trenta rocche, stampami le etichette»: prima il carico, le etichette si propongono dopo. Ma solo se il carico
@@ -151,10 +158,11 @@ export function capisci(frase, stato, { modo = null } = {}) {
   }
   // «carico trenta rocche… e stampa le etichette»: il carico è detto prima, quindi prima il carico (le etichette si propongono dopo).
   // «stampa le etichette del carico» resta una richiesta di sole etichette.
-  const doveCarico = w.findIndex(x => /^(carico|carica|caricami|caricare|aggiungo)$/.test(x)), doveEtichette = w.findIndex(x => /^(etichett[ae]|stamp[a-z]*)$/.test(x));
+  // Dopo un articolo o una preposizione «carico» è un nome («per il carico di stamattina stampami le etichette», «del carico di ieri»):
+  // parla di un carico già fatto, e chiede solo le etichette.
+  const NOME_CARICO = /^(il|un|del|al|dal|nel|sul|col|quel|questo|ultimo|primo|secondo|stesso)$/;
+  const doveCarico = w.findIndex((x, i) => /^(carico|carica|caricami|caricare|aggiungo)$/.test(x) && !(x === 'carico' && NOME_CARICO.test(w[i - 1] ?? ''))), doveEtichette = w.findIndex(x => /^(etichett[ae]|stamp[a-z]*)$/.test(x));
   if (famiglia === 'etichette' && doveCarico >= 0 && doveEtichette > doveCarico) { famiglia = 'carico'; scelta = true; }
-  // «ho prodotto trenta rocche»: è un carico («prodotto» da solo invece è un nome)
-  if (!famiglia && /\b(ho|abbiamo) prodott[oaie]\b/.test(t)) famiglia = 'carico';
   if (!famiglia) {
     if (modo) return { tipo: 'proposta', proposta: conScelta(daFuori({ op: modo, quantita }, testo), { op: modo, opOk: true }) };
     if (!pf.prodotti.length && !mp.length) return { tipo: 'non_capito' };

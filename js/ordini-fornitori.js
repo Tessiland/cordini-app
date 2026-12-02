@@ -369,7 +369,7 @@ function creaCardStorico(ordine) {
     return `
       <li class="storico-item${p.ricevuto ? ' ricevuto' : ''}">
         <div class="storico-item-main">
-          <span class="storico-item-nome">${p.nome} (${p.codice ?? '—'}) — <strong>${p.quantitaOrdinata} ${p.unita}</strong></span>
+          <span class="storico-item-nome">${p.nome} (${p.codice ?? '—'}) — <strong>${p.quantitaOrdinata} ${p.unita}</strong>${p.ricevuto && p.kgArrivati != null ? ` · arrivati ${p.kgArrivati} KG in ${p.boxCaricati ?? '?'} box` : ''}</span>
           <div class="storico-item-data-row">
             <input type="date" class="storico-prodotto-data"
               value="${p.dataSpedizione ?? ''}"
@@ -485,13 +485,28 @@ async function applicaDataATutti(ordineId, dataSpedizione) {
 }
 
 // ─── Battesimo (registra arrivo merce) ────────────────────────────
+// Filato ordinato a chili (dal 02/12/2026): si chiedono i chili arrivati (di solito tutti) e i box in cui sono arrivati.
+// In magazzino entrano i box; chili e box restano scritti sulla riga dell'ordine. Se mancano almeno i chili di un box,
+// il resto rimane in arrivo come riga a parte; una differenza più piccola chiude la riga (il filato arriva a box interi).
 async function registraArrivo(productId, orderId, itemIndex, quantity, unita, nomeProdotto) {
-  let quantitaDaCaricare;
+  let quantitaDaCaricare, kgArrivati = null, restoKg = 0;
 
   if (unita === 'KG') {
-    const input = prompt(`Arrivati ${quantity} KG di "${nomeProdotto}".\nQuanti BOX caricare in magazzino?`);
-    if (input === null || input.trim() === '' || isNaN(input) || Number(input) < 0) return;
+    const kgIn = prompt(`"${nomeProdotto}": ordinati ${quantity} KG.\nQuanti KG sono arrivati? (numero intero, quello del documento di consegna)`, String(quantity));
+    if (kgIn === null) return;
+    if (!/^\d+$/.test(kgIn.trim()) || Number(kgIn) < 1 || Number(kgIn) >= 5000) { alert('Chili non validi: serve un numero intero.'); return; }
+    kgArrivati = parseInt(kgIn, 10);
+    const kgBox = Number(getProdotti().find(p => p.id === productId)?.kgPerCartone) || 0;
+    const solito = kgBox > 0 ? `\n(di solito un box è da ${kgBox} KG: sarebbero circa ${Math.max(1, Math.round(kgArrivati / kgBox))})` : '';
+    const input = prompt(`Arrivati ${kgArrivati} KG di "${nomeProdotto}".\nIn quanti BOX? Sono quelli che entrano in magazzino.${solito}`);
+    if (input === null) return;
+    if (!/^\d+$/.test(input.trim()) || Number(input) >= 200) { alert('Box non validi: serve un numero intero.'); return; }
     quantitaDaCaricare = parseInt(input, 10);
+    const mancano = quantity - kgArrivati;
+    restoKg = mancano >= (kgBox > 0 ? kgBox : 1) ? mancano : 0;
+    const coda = restoKg > 0 ? `\nRestano da arrivare ${restoKg} KG: li trovi qui sotto come riga a parte.`
+      : kgArrivati !== quantity ? `\nOrdinati ${quantity} KG: la riga si chiude.` : '';
+    if (!confirm(`Carico ${quantitaDaCaricare} BOX (${kgArrivati} KG) di "${nomeProdotto}".${coda}\nConfermi?`)) return;
   } else {
     if (!confirm(`Confermi arrivo di ${quantity} ${unita} di "${nomeProdotto}"?`)) return;
     quantitaDaCaricare = quantity;
@@ -509,7 +524,12 @@ async function registraArrivo(productId, orderId, itemIndex, quantity, unita, no
       const attualeDisp     = prodSnap.data().quantitaDisponibile ?? 0;
       const attualeOrdinato = prodSnap.data().quantitaOrdinata    ?? 0;
 
-      const nuovoOrdinato = Math.max(0, attualeOrdinato - quantity);
+      // la riga dev'essere ancora quella del pulsante: un'altra postazione può averla già caricata o aver cambiato l'ordine
+      const prodotti = [...(ordSnap.data().prodotti ?? [])];
+      const riga = prodotti[itemIndex];
+      if (!riga || riga.ricevuto || riga.idProdotto !== productId) throw new Error("Nel frattempo l'ordine è cambiato: ricarica la pagina e riprova.");
+
+      const nuovoOrdinato = Math.max(0, attualeOrdinato - (restoKg > 0 ? kgArrivati : quantity));
       t.update(productRef, {
         quantitaDisponibile:  attualeDisp + quantitaDaCaricare,
         quantitaOrdinata:     nuovoOrdinato,
@@ -518,8 +538,9 @@ async function registraArrivo(productId, orderId, itemIndex, quantity, unita, no
         ...(nuovoOrdinato === 0 ? { notaConsegna: '' } : {})
       });
 
-      const prodotti = [...ordSnap.data().prodotti];
-      prodotti[itemIndex] = { ...prodotti[itemIndex], ricevuto: true };
+      prodotti[itemIndex] = { ...riga, ricevuto: true,
+        ...(kgArrivati != null ? { kgArrivati, boxCaricati: quantitaDaCaricare, ...(restoKg > 0 ? { quantitaOrdinata: kgArrivati } : {}) } : {}) };
+      if (restoKg > 0) prodotti.push({ ...riga, quantitaOrdinata: restoKg, ricevuto: false });   // il resto, ancora da arrivare
       t.update(orderRef, { prodotti });
     });
   } catch (err) {

@@ -16,6 +16,8 @@
     #schermata-semplice-link:hover{color:var(--text-primary);background:var(--bg-elevated)}
     #schermata-semplice-link span{display:none}
     @media (min-width:768px){#schermata-semplice-link span{display:inline}}
+    /* schermata-semplice-link, schermo stretto (palmare, telefono): il posto lo cede l'email, che si accorcia coi puntini; «Esci» non esce dallo schermo */
+    .header-user{min-width:0;margin-left:.5rem} #logout-btn{flex-shrink:0}
   </style>
 </head>
 <body>

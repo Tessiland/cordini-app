@@ -44,6 +44,15 @@ const senzaZeri = c => String(c ?? '').replace(/^0+(?=\d)/, '');
 const cifreDi = s => (String(s ?? '').match(/\d+/g) ?? []).map(senzaZeri);
 const NOME_OP = { carico_rocche: '📦 Caricare rocche', etichette: '🏷️ Etichette', prelievo_filato: '🧵 Prendo filato', carico_filato: 'Carico filato', ordine_filato: 'Ho fatto un ordine' };
 const TITOLO_NUMERO = { rocche: 'Quante rocche', box: 'Quanti box', chili: 'Quanti chili', etichette: 'Quante etichette' };
+// alla domanda «quanti chili sono arrivati?»: la frase intera dev'essere questa («non tutti», «quasi tutti» non passano)
+// alla domanda «quanti?» il numero vale solo se le altre parole sono di contorno: «tutti tranne due», «ne mancano due»,
+// «non trenta», «quasi cento» hanno un numero dentro ma vogliono dire un'altra cosa
+const PAROLE_NUMERO = new Set(['sono', 'ne', 'e', 'ho', 'abbiamo', 'ha', 'hanno', 'ci', 'c', 'di', 'in', 'si', 'ok', 'allora', 'ecco', 'direi', 'credo', 'penso', 'erano', 'era',
+  'tutto', 'tutti', 'tutte', 'totale', 'solo', 'soltanto', 'un', 'una', 'il', 'la', 'i', 'le', 'gli', 'esatti', 'esatte', 'giusti', 'giuste', 'precisi', 'precise',
+  'fatto', 'fatta', 'fatti', 'fatte', 'prodotto', 'prodotta', 'prodotti', 'prodotte', 'caricato', 'caricata', 'caricati', 'caricate', 'messo', 'messa', 'messi', 'messe',
+  'preso', 'presa', 'presi', 'prese', 'arrivato', 'arrivata', 'arrivati', 'arrivate', 'contato', 'contata', 'contati', 'contate',
+  'carico', 'carica', 'prendo', 'prendi', 'metto', 'metti', 'stampa', 'stampo', 'stampane', 'facciamo', 'fai', 'segna', 'scrivi', 'voglio', 'vorrei', 'servono', 'serve']);
+const DICE_TUTTI = /^(si )?((sono|e|ne sono) )?(arrivat[oie] )?tutt[oie]( quant[oie])?( arrivat[oie])?$/;
 const UNITA_RISPOSTA = { rocche: ['rocche'], etichette: ['etichette', 'rocche'], box: ['box'], chili: ['chili'] };
 const GIORNI_PIU_PRESI = 60;
 const SCAFFALE_NEL_TESTO = /\b([A-Z]{2}-\d{1,2}(?:-\d{1,2})?)\b/;
@@ -67,9 +76,14 @@ const INIZIO_SI = new Set(['si', 'confermo', 'ok', 'okay', 'esatto', 'giusto', '
 const PAROLE_DEL_SI = new Set([...INIZIO_SI, 'sono', 'erano', 'proprio', 'e']);
 // Negli arrivi una frase si legge solo se OGNI sua parola è ammessa: i nomi delle righe, il fornitore, un numero di box,
 // e le parole qui sotto. Con qualunque altra parola («domani», «metà», «arriva», «ritardo»…) il programma non spunta niente.
-const PAROLE_ARRIVO = new Set(['e', 'sono', 'arrivato', 'arrivata', 'arrivati', 'arrivate', 'il', 'lo', 'la', 'i', 'gli', 'le', 'l', 'un', 'una', 'di', 'del', 'della', 'dei', 'delle', 'dello', 'degli', 'da', 'dal', 'dalla',
-  'merce', 'ordine', 'filato', 'filati', 'camion', 'corriere', 'bancale', 'pacco', 'pacchi', 'consegna', 'spedizione', 'anche', 'solo', 'soltanto', 'oggi', 'adesso', 'ora', 'pure', 'ne', 'ci', 'qui',
+const PAROLE_ARRIVO = new Set(['e', 'sono', 'arrivato', 'arrivata', 'arrivati', 'arrivate', 'ricevuto', 'ricevuta', 'ricevuti', 'ricevute', 'ha', 'hanno', 'stato', 'stata', 'stati', 'state',
+  'portato', 'portata', 'portati', 'portate', 'consegnato', 'consegnata', 'consegnati', 'consegnate', 'il', 'lo', 'la', 'i', 'gli', 'le', 'l', 'un', 'una', 'di', 'del', 'della', 'dei', 'delle', 'dello', 'degli', 'da', 'dal', 'dalla',
+  'merce', 'ordine', 'filato', 'filati', 'roba', 'materiale', 'camion', 'corriere', 'consegna', 'spedizione', 'anche', 'solo', 'soltanto', 'pure', 'ne', 'ci', 'c', 'mi', 'qui', 'con', 'col', 'ho', 'abbiamo', 'si', 'ok', 'ecco', 'allora',
+  'oggi', 'adesso', 'ora', 'stamattina', 'stamani', 'stasera', 'ieri', 'appena', 'finalmente',
   'tutto', 'tutta', 'tutti', 'tutte', 'box', 'scatola', 'scatole', 'cartone', 'cartoni']);
+// «un pacco di castagna», «un bancale di nocciola»: una quantità che non so in box. Vanno bene solo se non si nomina una riga
+// («è arrivato il bancale di Indorama»); con una riga nominata non si spunta niente.
+const CONTENITORI = new Set(['pacco', 'pacchi', 'bancale', 'bancali', 'collo', 'colli', 'pallet']);
 const TRANNE = new Set(['tranne', 'meno', 'eccetto', 'salvo', 'fuorche']);
 const uguali = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -78,6 +92,14 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   let detti = [];                                   // le risposte date a voce dopo la prima frase: finiscono nello storico insieme a lei
   let ultimaLocale = null, memoriaBuona = true;
   let sospesa = null;                               // l'operazione di cui non so l'esito: { azione, chiave, testo, ora, inCorso } (inCorso: l'archivio non ha ancora risposto)
+  // Un dubbio che si è chiarito da solo (la risposta arrivata in ritardo, un controllo finito mentre lui faceva altro) e che lui
+  // può non aver visto: { chiave, azione, testo, ora, esito: 'registrata' | 'no', detta }. L'inizio lo dice una volta; e se era
+  // stata registrata, prima di registrarne un'altra lo ridico e richiedo il Sì.
+  let risolta = null;
+  const esiti = new Map();                          // chiave → 'registrata' | 'no': com'è finita ogni operazione rimasta in dubbio (vale per tutti i controlli in corso)
+  const oraDelSi = new Map();                       // chiave → l'ora del primo Sì: se l'operazione risulta scritta da un tentativo di prima, è quella che si ricorda
+  const dette = new Set();                          // i dubbi il cui esito è già comparso sullo schermo
+  let mosse = 0;                                    // frasi e tocchi fatti da lui: l'apertura non gli copre lo schermo se nel frattempo si è mosso
 
   const S = () => stato();
   const attivi = () => (S().prodottiFiniti ?? []).filter(p => !p.eliminato);
@@ -92,19 +114,46 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     return ultimaLocale && stessoGiorno(ultimaLocale.ora, adesso()) ? ultimaLocale : null;
   }
   const vistaUltima = () => { const u = prendiUltima(); return u ? { testo: u.testo, ora: oraBreve(new Date(u.ora)) } : null; };
-  function salva() {
-    const s = sospesa ? { azione: sospesa.azione, chiave: sospesa.chiave, testo: sospesa.testo, ora: sospesa.ora } : null;
-    try { memoria?.scrivi(ultimaLocale || s ? { ultima: ultimaLocale, sospesa: s } : null); } catch { memoriaBuona = false; }
+  const perMemoria = s => (s ? { azione: s.azione, chiave: s.chiave, testo: s.testo, ora: s.ora } : null);
+  const dubbioValido = s => (s && s.azione && typeof s.chiave === 'string' && typeof s.testo === 'string' && Number.isFinite(s.ora) ? s : null);
+  // Nella memoria ognuno riscrive solo il suo pezzo (l'ultima operazione, o il proprio dubbio): il resto può averlo scritto
+  // un'altra scheda, e si lascia com'è.
+  function aggiornaMemoria(cambia) {
+    if (!memoria) return;
+    try {
+      let m; try { m = leggiMemoria(); } catch { m = { ultima: ultimaLocale, sospesa: perMemoria(sospesa) }; }   // illeggibile adesso: scrivo quello che so
+      const n = cambia({ ultima: m.ultima ?? null, sospesa: m.sospesa ?? null });
+      memoria.scrivi(n.ultima || n.sospesa ? n : null);
+    } catch { memoriaBuona = false; }
   }
-  function ricorda(testo, ricetta, ora = adesso()) { ultimaLocale = { testo, ora, ricetta }; salva(); }
+  function ricorda(testo, ricetta, ora = adesso()) { ultimaLocale = { testo, ora, ricetta }; aggiornaMemoria(m => ({ ...m, ultima: ultimaLocale })); }
   // un'operazione ritrovata o arrivata in ritardo diventa «l'ultima» solo se nel frattempo non ne è stata registrata una più recente (anche da un'altra scheda)
-  function ricordaSeUltima(testo, ricetta, ora) { prendiUltima(); if (!ultimaLocale || ultimaLocale.ora <= ora) ricorda(testo, ricetta, ora); else salva(); }
-  function dimentica() { ultimaLocale = null; salva(); }
-  function sospendi(s) { sospesa = s; salva(); }
+  function ricordaSeUltima(testo, ricetta, ora) { prendiUltima(); if (!ultimaLocale || ultimaLocale.ora <= ora) ricorda(testo, ricetta, ora); }
+  function dimentica() { ultimaLocale = null; aggiornaMemoria(m => ({ ...m, ultima: null })); }
+  // (togliendo il dubbio, dalla memoria si toglie solo se è proprio il mio: quello di un'altra scheda resta)
+  function sospendi(s) {
+    const mia = sospesa?.chiave ?? null;
+    sospesa = s;
+    aggiornaMemoria(m => ({ ...m, sospesa: s ? perMemoria(s) : (m.sospesa && m.sospesa.chiave !== mia ? m.sospesa : null) }));
+  }
+  // il dubbio di un'altra scheda, scritto nella memoria: prima di registrare lo guardo anch'io
+  function dubbioAltrui(chiave) {
+    if (!memoria || !memoriaBuona) return null;
+    try { const s = dubbioValido(leggiMemoria().sospesa); return s && s.chiave !== chiave && s.chiave !== sospesa?.chiave && !esiti.has(s.chiave) ? s : null; } catch { return null; }
+  }
+  // Il dubbio è finito: mi segno com'è andata (lo leggono anche gli altri controlli in corso), lo tolgo e, se era stata
+  // registrata, la ricordo come ultima con l'ora del suo Sì.
+  function chiarita(s, esito, ricetta) {
+    esiti.set(s.chiave, esito);
+    if (sospesa?.chiave === s.chiave) sospendi(null);
+    if (esito === 'registrata' && ricetta) ricordaSeUltima(s.testo, ricetta, s.ora);
+  }
+  const daDireDopo = (s, esito) => { if (!dette.has(s.chiave)) risolta = { chiave: s.chiave, azione: s.azione, testo: s.testo, ora: s.ora, esito, detta: false }; };
+  const impronta = u => `${u.ora}·${JSON.stringify(u.ricetta)}`;        // per riconoscere «l'ultima» non basta l'ora: due operazioni possono avere lo stesso istante
   // pagina riaperta con un'operazione rimasta in dubbio: la ritrovo, e la chiarisco prima di ogni altra cosa
   try {
-    const s = memoria ? leggiMemoria().sospesa : null;
-    if (s && s.azione && typeof s.chiave === 'string' && typeof s.testo === 'string' && Number.isFinite(s.ora)) sospesa = { ...s, inCorso: false };
+    const s = memoria ? dubbioValido(leggiMemoria().sospesa) : null;
+    if (s) sospesa = { ...s, inCorso: false };
   } catch { /* memoria illeggibile: si parte senza */ }
 
   // ── Mattoni delle scene
@@ -128,6 +177,13 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   // ── Inizio
   function inizio(dire, sotto) {
     nuova(); modo = null; detti = [];
+    if (dire === undefined && risolta && !risolta.detta) {
+      const r = risolta, quale = `${r.testo}, delle ${oraBreve(new Date(r.ora))}`;
+      dette.add(r.chiave);
+      if (r.esito === 'no') risolta = null; else r.detta = true;
+      dire = r.esito === 'no' ? 'L\'operazione di prima non era stata registrata.' : 'L\'operazione di prima era stata registrata.';
+      sotto = r.esito === 'no' ? `Era: ${quale}. Se serve, rifalla.` : `Era: ${quale}. La trovi qui sotto, come ultima cosa fatta.`;
+    }
     const h = new Date(adesso()).getHours();
     const saluto = h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
     const tasto = (titolo, sottoT, classe, ico, fn) => ({ ...P(titolo, fn), sotto: sottoT, classe, ico });
@@ -197,11 +253,21 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   }
 
   // ── Dalla proposta alla scena: decide tutto valuta()
-  function vai(proposta) {
+  // senzaOrdine: ha già detto che quel filato lo carica a parte, fuori dall'ordine in arrivo
+  function vai(proposta, senzaOrdine = false) {
     const e = valuta(proposta, S());
     switch (e.esito) {
-      case 'conferma': return cartello(e, { seMolto: () => vai(conScelta(e.proposta, { sicuro: true })), frase: e.proposta.frase ?? '',
-        correggi: n => vai(conScelta(e.proposta, { quantita: n })) });
+      case 'conferma': {
+        const mostra = () => cartello(e, { seMolto: () => vai(conScelta(e.proposta, { sicuro: true }), true), frase: e.proposta.frase ?? '',
+          correggi: n => vai(conScelta(e.proposta, { quantita: n }), true) });
+        // Un filato caricato a mano mentre è in un ordine in arrivo: quasi sempre è proprio quella merce, e caricata qui
+        // si conterebbe due volte (qui, e poi di nuovo quando si chiude l'ordine). Prima lo chiedo.
+        const o = e.azione.tipo === 'carico_filato' && !senzaOrdine ? ordiniInArrivo(S()).find(x => (x.prodotti ?? []).some(l => !l.ricevuto && l.idProdotto === e.azione.idMP)) : null;
+        if (o) return scelte(`${e.cartello.nome} è in un ordine in arrivo. È quella merce?`, 'Se è la merce dell\'ordine la segno arrivata lì: così entra in magazzino una volta sola.', [
+          { testo: 'Sì, apro l\'ordine', sotto: 'segno le righe arrivate', fn: () => flussoArrivo(o.id, '', [], { vuota: true }) },
+          { testo: 'No, la carico a parte', sotto: 'l\'ordine resta in arrivo', fn: mostra }]);
+        return mostra();
+      }
       case 'scegli': {
         const r = scelte(e.domanda, e.sotto ?? '', e.opzioni.map(o => ({ testo: o.testo, sotto: o.sotto, fn: () => vai(o.proposta) })));
         attesa.proposta = proposta;                  // serve se dice uno scaffale che non è tra le scelte
@@ -232,10 +298,13 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     pulsanti.push(casaP());
     return scena({ tipo: 'scelte', dire, sotto: 'Riprova con altre parole, oppure scegli dall\'elenco.', sentito: p?.frase ?? '', pulsanti });
   }
-  function chiediNumero(dire, ok, unita = 'rocche', sotto) {
+  // «tutti»: quando la risposta più comune è un numero che il programma sa già (i chili ordinati), c'è un pulsante che lo dice,
+  // e a voce vale «tutti», «sono arrivati tutti». Il numero resta una risposta sua: senza tocco o parola non si dà per buono.
+  function chiediNumero(dire, ok, unita = 'rocche', sotto, tutti = null) {
     nuova();
-    attesa = { tipo: 'numero', ok, unita };
-    return scena({ tipo: 'numero', dire, sotto: sotto ?? 'Dillo, scrivilo, oppure usa i tasti.', titolo: TITOLO_NUMERO[unita] ?? 'Quantità' });
+    attesa = { tipo: 'numero', ok, unita, tutti };
+    return scena({ tipo: 'numero', dire, sotto: sotto ?? 'Dillo, scrivilo, oppure usa i tasti.', titolo: TITOLO_NUMERO[unita] ?? 'Quantità',
+      pulsanti: tutti != null ? [P(`Tutti e ${tutti}`, () => ok(tutti), { stile: 'si' })] : [] });
   }
 
   // ── Il cartello: ecco cosa ho capito. Si registra solo dopo il Sì.
@@ -280,12 +349,12 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     if (!s) return 'niente';
     try {
       const v = await conTempo(azioni.recupera(s.azione, s.chiave));
-      if (sospesa?.chiave !== s.chiave) return 'niente';                    // nel frattempo ha risposto l'archivio: è già sistemata
-      if (v) { sospesa = null; ricordaSeUltima(s.testo, v.annulla, s.ora); return 'registrata'; }
+      if (esiti.has(s.chiave)) return esiti.get(s.chiave);                  // nel frattempo l'ha chiarita un altro controllo, o la risposta arrivata in ritardo: vale quell'esito
+      if (v) { chiarita(s, 'registrata', v.annulla); return 'registrata'; }
       if (s.inCorso) return null;                                            // non c'è ancora, ma può ancora arrivare
-      sospendi(null);
+      chiarita(s, 'no');
       return 'no';
-    } catch { return null; }
+    } catch { return esiti.get(s.chiave) ?? null; }
   }
   function daChiarire() {
     nuova(); modo = null;
@@ -293,7 +362,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const controlla = async () => {
       const x = await chiarisci();
       if (x === null) return daChiarire();
-      // 'niente': nel frattempo ha risposto l'archivio, e l'esito è già a posto (se era registrata, è qui sotto come ultima)
+      if (s) { dette.add(s.chiave); if (risolta?.chiave === s.chiave) risolta = null; }
+      // 'niente': non c'era più niente in dubbio
       return inizio(x === 'registrata' ? 'Era stata registrata.' : x === 'no' ? 'Non era stata registrata.' : 'Adesso è tutto a posto.',
         x === 'no' ? 'Adesso ridimmi quello che volevi fare.' : 'Qui sotto c\'è l\'ultima cosa fatta. Adesso ridimmi quello che volevi fare.');
     };
@@ -303,6 +373,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   }
   function eraRegistrata(s, e, chiave, frase) {
     nuova(); modo = null;
+    dette.add(s.chiave); if (risolta?.chiave === s.chiave) risolta = null;
     const si = () => registra(e, chiave, frase), no = () => inizio('Va bene, non registro altro.', 'Qui sotto c\'è l\'ultima cosa fatta.');
     attesa = { tipo: 'conferma', si, no };
     return scena({ tipo: 'scelte', tono: 'errore', dire: `L'operazione di prima era stata registrata: ${s.testo}, delle ${oraBreve(new Date(s.ora))}.`, sotto: 'Vuoi registrare anche questa?',
@@ -313,8 +384,13 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   async function apertura() {
     const s = sospesa;
     if (!s) return null;
+    const prima = mosse;
     const x = await chiarisci(), quale = `${s.testo}, delle ${oraBreve(new Date(s.ora))}`;
+    // se nel frattempo lui ha già cominciato a fare altro non gli copro lo schermo: l'esito glielo dice la scena che ha
+    // davanti (se sta registrando) oppure il prossimo inizio
+    if (mosse !== prima) { if (x === 'registrata' || x === 'no') daDireDopo(s, x); return null; }
     if (x === null) return daChiarire();
+    dette.add(s.chiave);
     return inizio(x === 'no' ? 'L\'operazione rimasta in dubbio non era stata registrata.' : 'L\'operazione rimasta in dubbio era stata registrata.',
       x === 'no' ? `Era: ${quale}. Se serve, rifalla.` : `Era: ${quale}. La trovi qui sotto, come ultima cosa fatta.`);
   }
@@ -329,20 +405,38 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       }
       // una sola operazione in dubbio per volta: prima di registrarne un'altra si chiarisce quella. E se risulta registrata
       // lo dico e richiedo il Sì: può darsi che stia ripetendo proprio quella, credendo che non fosse andata.
+      // Lo stesso vale per un dubbio che si è chiarito da solo senza che nessuna scena lo dicesse (la risposta arrivata in
+      // ritardo): se non l'ha ancora visto, o se sta rifacendo proprio quell'operazione.
+      if (risolta?.esito === 'registrata' && risolta.chiave !== chiave && (!risolta.detta || JSON.stringify(risolta.azione) === JSON.stringify(a)))
+        return eraRegistrata(risolta, e, chiave, frase);
       if (sospesa && sospesa.chiave !== chiave) {
         const s = sospesa, x = await chiarisci();
         if (x === null) return daChiarire();
         if (x === 'registrata') return eraRegistrata(s, e, chiave, frase);
+        if (x === 'no') daDireDopo(s, 'no');
+      } else if (!sospesa) {
+        // …e per il dubbio lasciato nella memoria da un'altra scheda: se risulta registrato lo dico e richiedo il Sì (dalla
+        // memoria non lo tolgo: lo chiarirà la sua scheda)
+        const s = dubbioAltrui(chiave);
+        const v = s ? await conTempo(azioni.recupera(s.azione, s.chiave)).catch(() => null) : null;
+        if (v) { esiti.set(s.chiave, 'registrata'); ricordaSeUltima(s.testo, v.annulla, s.ora); return eraRegistrata(s, e, chiave, frase); }
       }
+      // l'ora che si ricorda: quella di questo tentativo se è lui a scrivere; quella del primo Sì se l'operazione risulta
+      // già scritta da un tentativo di prima (un «Riprova» che trova «già registrata»)
       const testo = testoUltima(e), ora = adesso();
+      if (!oraDelSi.has(chiave)) oraDelSi.set(chiave, ora);
+      const mia = { azione: a, chiave, testo, ora };
+      let trovata = false;
       // il rifiuto arrivato in ritardo: se è un nostro «no» non ha scritto niente; se è «già registrata» o un errore
       // dell'archivio il dubbio resta, ma adesso si può chiarire leggendo
       const chiusa = err => {
-        if (sospesa?.chiave !== chiave) return;
-        if (GIA_REGISTRATA.test(err?.message ?? '') || err?.code) sospesa.inCorso = false; else sospendi(null);
+        if (sospesa?.chiave !== chiave || esiti.has(chiave)) return;
+        if (GIA_REGISTRATA.test(err?.message ?? '') || err?.code) sospesa.inCorso = false; else { chiarita(mia, 'no'); daDireDopo(mia, 'no'); }
       };
+      // la risposta arrivata in ritardo: è registrata. Nessuna scena lo dice in quel momento, quindi me lo segno per dirlo.
+      const arrivataTardi = tardi => { if (!esiti.has(chiave)) { chiarita(mia, 'registrata', tardi.annulla); daDireDopo(mia, 'registrata'); } };
       let r;
-      try { r = await conTempo(azioni.esegui(a, frase, chiave), tardi => { if (sospesa?.chiave === chiave) { sospesa = null; ricordaSeUltima(testo, tardi.annulla, ora); } }, chiusa); }
+      try { r = await conTempo(azioni.esegui(a, frase, chiave), arrivataTardi, chiusa); }
       catch (err) {
         if (err === TROPPO_TEMPO) { sospendi({ azione: a, chiave, testo, ora, inCorso: true }); return nonSo(e, chiave, frase); }
         // «già registrata» (un Riprova dopo una risposta persa) o un errore dell'archivio: può darsi che abbia scritto.
@@ -351,9 +445,15 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         if (!forse) throw err;
         r = await conTempo(azioni.recupera(a, chiave)).catch(() => null);
         if (!r) { if (err?.code) sospendi({ azione: a, chiave, testo, ora, inCorso: false }); throw err; }
+        trovata = true;
       }
-      if (sospesa?.chiave === chiave) sospesa = null;
-      ricorda(testo, r.annulla, ora);
+      // fatta, e lo vede adesso: se era rimasta in dubbio (un «Riprova») il dubbio è finito
+      const eraInDubbio = sospesa?.chiave === chiave || esiti.has(chiave);
+      esiti.set(chiave, 'registrata'); dette.add(chiave);
+      if (sospesa?.chiave === chiave) sospendi(null);
+      if (risolta?.chiave === chiave) risolta = null;
+      const quando = trovata ? oraDelSi.get(chiave) : ora;
+      if (eraInDubbio || trovata) ricordaSeUltima(testo, r.annulla, quando); else ricorda(testo, r.annulla, quando);
       await dopoScrittura();
       return fatto(e, r);
     } catch (err) {
@@ -373,9 +473,9 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     try {
       const r = await conTempo(azioni.recupera(e.azione, chiave));
       if (r) {
-        const ora = sospesa?.chiave === chiave ? sospesa.ora : adesso();
-        if (sospesa?.chiave === chiave) sospesa = null;
-        ricordaSeUltima(testoUltima(e), r.annulla, ora);
+        // se l'aveva già chiarita la risposta arrivata in ritardo, l'ultima è già a posto (con l'ora del Sì): non la tocco
+        if (esiti.get(chiave) !== 'registrata') chiarita({ chiave, testo: testoUltima(e), ora: sospesa?.chiave === chiave ? sospesa.ora : (oraDelSi.get(chiave) ?? adesso()) }, 'registrata', r.annulla);
+        dette.add(chiave); if (risolta?.chiave === chiave) risolta = null;       // lo vede adesso: «Fatto»
         await dopoScrittura();
         return fatto(e, r);
       }
@@ -404,7 +504,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         P('No, grazie', () => inizio())] });
     }
     if (a.tipo === 'prelievo_filato' || a.tipo === 'carico_filato') return finale('Fatto.', `${c.nome}: adesso ${r.dopo === 1 ? 'c\'è 1 box' : `ci sono ${r.dopo} box`}.`);
-    if (a.tipo === 'arrivo') return finale(c.restano.length ? `Caricato. Resta da arrivare: ${c.restano.join(', ')}.` : 'Caricato tutto. L\'ordine è chiuso.', r.righe.map(x => `${maiuscole(x.nome)}: ${x.box} box`).join(' · '));
+    if (a.tipo === 'arrivo') return finale(c.restano.length ? `Caricato. Resta da arrivare: ${c.restano.join(', ')}.` : 'Caricato tutto. L\'ordine è chiuso.', r.righe.map(x => (x.chili != null ? `${maiuscole(x.nome)}: ${x.chili} chili in ${x.box} box` : `${maiuscole(x.nome)}: ${x.box} box`)).join(' · '));
     return finale('Segnato.', 'Lo ritrovi in «È arrivata merce» quando arriva.');
   }
   function errore(err, riprova) {
@@ -475,20 +575,29 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   }
   function leggiArrivo(testo, righe, fornitore = '') {
     if (/^non e (ancora )?arrivato (ancora )?(niente|nulla)$/.test(norm(testo))) return { tipo: 'niente' };
-    const t = norm(testo).replace(/\bnon manca (niente|nulla)\b/g, ' ').replace(/\s+/g, ' ').trim();     // «non manca niente» vuol dire che c'è tutto
+    const nonMancaNiente = /\bnon manca (niente|nulla)\b/.test(norm(testo));
+    const t = norm(testo).replace(/\bnon manca (niente|nulla)\b/g, ' ').replace(/\btutt([oaie]) quant[oaie]\b/g, 'tutt$1').replace(/\s+/g, ' ').trim();     // «non manca niente» vuol dire che c'è tutto; «tutto quanto» è «tutto»
     const w = t.split(' ').filter(Boolean), M = menzioni(w, righe);
     const nominate = [...new Set(M.lista.map(m => m.r))], numeri = leggiFrase(testo).numeri;
-    const DUBBIO = { tipo: 'dubbio', nomina: nominate.length > 0 || numeri.length > 0 || M.confuse };
+    // nomina: parla di questo arrivo (una riga, un numero); righe: nomina proprio una riga di questa lista
+    const DUBBIO = { tipo: 'dubbio', nomina: nominate.length > 0 || numeri.length > 0 || M.confuse, righe: nominate.length > 0 || M.confuse };
     if (/\?\s*$/.test(String(testo)) || M.confuse) return DUBBIO;
+    // «è arrivato tutto, non manca niente, solo la castagna»: può voler dire «manca solo la castagna»
+    if (nominate.length && nonMancaNiente) return DUBBIO;
     // le parole che restano, tolti i nomi delle righe, il fornitore, i numeri e le unità: devono essere tutte ammesse
     const delleRighe = new Set(M.lista.flatMap(m => Array.from({ length: m.n }, (_, k) => m.i + k))), delFornitore = new Set(norm(fornitore).split(' ').filter(Boolean));
     const altre = w.map((x, i) => ({ x, i })).filter(d => !delleRighe.has(d.i) && !delFornitore.has(d.x) && !/^\d+$/.test(d.x) && numeroDa(d.x) === null);
-    const speciali = altre.filter(d => !PAROLE_ARRIVO.has(d.x)), parole = speciali.map(d => d.x);
+    const contenitori = altre.some(d => CONTENITORI.has(d.x));
+    if (contenitori && nominate.length) return DUBBIO;                         // «un pacco di castagna»: non è la riga intera
+    const speciali = altre.filter(d => !PAROLE_ARRIVO.has(d.x) && !CONTENITORI.has(d.x)), parole = speciali.map(d => d.x);
+    const haSolo = w.some(x => x === 'solo' || x === 'soltanto'), haTutto = w.some(x => /^tutt[oaie]$/.test(x));
     const esito = (si, no, altreRighe, tuttoIlResto = false, box = null) => ({ tipo: 'righe', si, no, altre: altreRighe, tuttoIlResto, box });
     const posto = r => Math.min(...M.lista.filter(m => m.r === r).map(m => m.i)), primo = nominate.length ? Math.min(...nominate.map(posto)) : -1;
     if (!speciali.length) {
       if (!nominate.length) return numeri.length ? DUBBIO : { tipo: 'tutte' };
-      if (!numeri.length) return esito(nominate, [], 'no');
+      if (haSolo && haTutto) return DUBBIO;                                    // «tutto» e «solo» insieme: non so quale dei due vale
+      // «solo la castagna»: lo dice lui che le altre non sono arrivate, quindi vale anche con la lista già aperta
+      if (!numeri.length) return esito(nominate, [], 'no', haSolo);
       const n = numeri[0];
       if (nominate.length === 1 && !nominate[0].kg && numeri.length === 1 && n.ruolo === 'quantita' && n.unita === 'box' && Number.isInteger(n.valore) && n.valore >= 1) return esito(nominate, [], 'no', false, n.valore);
       return DUBBIO;                                                         // numeri che non so di quale riga sono, o che non sono box
@@ -549,7 +658,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const ordine = aperti.find(o => o.id === idOrdine);
     if (!ordine) return finale('Questo ordine non è più in arrivo.', 'Riapri «È arrivata merce».', { tono: 'errore' });
     const righe = (ordine.prodotti ?? []).map((l, indice) => ({ l, indice })).filter(x => !x.l.ricevuto)
-      .map(({ l, indice }) => ({ indice, nome: maiuscole(l.nome), ordinati: l.quantitaOrdinata ?? 0, kg: String(l.unita).toUpperCase() === 'KG', arrivata: !vuota, box: null,
+      .map(({ l, indice }) => ({ indice, nome: maiuscole(l.nome), ordinati: l.quantitaOrdinata ?? 0, kg: String(l.unita).toUpperCase() === 'KG', arrivata: !vuota, box: null, chili: null,
         mp: (S().prodotti ?? []).find(m => m.id === l.idProdotto) ?? { id: l.idProdotto, nome: l.nome, idFornitore: ordine.idFornitore, codice: l.codice } }));
     let toccata = vuota, nota = '';
     if (frase) {
@@ -571,38 +680,43 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   function listaArrivo(ordine, righe, frase, toccata = false, nota = '') {
     nuova();
     const n = righe.filter(r => r.arrivata).length, del = dataBreve(ordine.dataOrdine), chi = `${ordine.idFornitore ?? ''}${del ? ` del ${del}` : ''}`;
-    const aMeta = righe.some(r => r.arrivata && r.box != null && r.box < r.ordinati), tutto = n === righe.length && !aMeta;
+    // a metà: meno box di quelli ordinati (riga a box) o meno chili (riga a chili: lì «box» sono i cartoni, non si confrontano coi chili)
+    const aMeta = righe.some(r => r.arrivata && (r.kg ? r.chili != null && r.chili < r.ordinati : r.box != null && r.box < r.ordinati)), tutto = n === righe.length && !aMeta;
     const conferma = () => chiudiArrivo(ordine, righe, frase, false);
     const niente = () => inizio('Va bene, non registro niente.');
     const ridisegna = () => listaArrivo(ordine, righe, frase, true);
     // il Sì a voce vale per quello che la lista mostra: all'inizio «è arrivato tutto?», dopo un cambio «è giusto così?»
-    attesa = { tipo: 'arrivo', righe, fornitore: ordine.idFornitore, si: n > 0 ? conferma : null, no: niente, ridisegna };
+    attesa = { tipo: 'arrivo', righe, fornitore: ordine.idFornitore, idOrdine: ordine.id, si: n > 0 ? conferma : null, no: niente, ridisegna };
     const dire = !toccata && tutto ? `In arrivo c'è l'ordine ${chi}. È arrivato tutto?`
       : n === 0 ? `${nota ? nota + ' ' : ''}Ordine ${chi}: tocca le righe che sono arrivate.`
       : `Ordine ${chi}: ${n === 1 ? 'segnata 1 riga' : `segnate ${n} righe`} su ${righe.length}${aMeta ? ', con una riga arrivata a metà' : ''}. È giusto così?`;
     return scena({ tipo: 'arrivo', titolo: `Ordine ${chi}`, dire, sotto: !toccata && tutto ? 'Se manca qualcosa, tocca la riga che non è arrivata.' : 'Tocca una riga per cambiarla.',
       righe: righe.map(r => ({ nome: r.nome, stato: r.arrivata ? 'arr' : 'man',
-        quanto: r.kg ? `${r.ordinati} chili` : (r.box != null && r.box !== r.ordinati ? `${r.box} box su ${r.ordinati}` : `${r.ordinati} box`),
-        tocca: P(r.arrivata ? '✔ Arrivato' : '✖ Non arrivato', () => { r.arrivata = !r.arrivata; if (!r.arrivata) r.box = null; return ridisegna(); }),
-        meno: !r.kg && r.arrivata && r.ordinati > 1
-          ? P('Ne sono arrivati meno', () => chiediNumero(`${r.nome}: quanti box sono arrivati?`, x => { r.box = x; return ridisegna(); }, 'box', `Ordinati: ${r.ordinati} box.`)) : null })),
+        quanto: r.kg ? (r.chili != null && r.chili !== r.ordinati ? `${r.chili} chili su ${r.ordinati}` : `${r.ordinati} chili`) : (r.box != null && r.box !== r.ordinati ? `${r.box} box su ${r.ordinati}` : `${r.ordinati} box`),
+        tocca: P(r.arrivata ? '✔ Arrivato' : '✖ Non arrivato', () => { r.arrivata = !r.arrivata; if (!r.arrivata) { r.box = null; r.chili = null; } return ridisegna(); }),
+        // riga a chili: qui dice i chili; i box in cui sono arrivati glieli chiedo alla conferma
+        meno: r.arrivata && r.ordinati > 1
+          ? P('Ne sono arrivati meno', () => (r.kg
+            ? chiediNumero(`${r.nome}: quanti chili sono arrivati?`, x => { r.chili = x; r.box = null; return ridisegna(); }, 'chili', `Ordinati: ${r.ordinati} chili.`)
+            : chiediNumero(`${r.nome}: quanti box sono arrivati?`, x => { r.box = x; return ridisegna(); }, 'box', `Ordinati: ${r.ordinati} box.`))) : null })),
       pulsanti: [
         ...(n > 0 ? [P(tutto ? 'SÌ, È ARRIVATO TUTTO' : n === 1 ? `Confermo: arrivata 1 riga su ${righe.length}` : `Confermo: arrivate ${n} righe su ${righe.length}`, conferma, { stile: 'si' })] : []),
         ...(n < righe.length ? [P('Segna tutte arrivate', () => { righe.forEach(r => { r.arrivata = true; }); return ridisegna(); })] : []),
         P('Non è arrivato niente', niente), P('Ho fatto un ordine nuovo', () => guidaFilato('ordine_filato'), { stile: 'tenue' })] });
   }
   function chiudiArrivo(ordine, righe, frase, sicuro) {
-    const segnate = righe.filter(r => r.arrivata).map(r => (r.box != null ? { indice: r.indice, box: r.box } : { indice: r.indice }));
+    const segnate = righe.filter(r => r.arrivata).map(r => ({ indice: r.indice, ...(r.box != null ? { box: r.box } : {}), ...(r.kg && r.chili != null ? { chili: r.chili } : {}) }));
     const e = controllaArrivo(S(), { idOrdine: ordine.id, righe: segnate, sicuro });
     const lista = () => listaArrivo(ordine, righe, frase, true);
     if (e.esito === 'numero') {
-      const r = righe.find(x => x.indice === e.indice);
-      return chiediNumero(e.domanda, n => { r.box = n; return chiudiArrivo(ordine, righe, frase, sicuro); }, e.unita ?? 'box');
+      // riga a chili: prima i chili arrivati (col pulsante «Tutti e N»), poi i box in cui sono arrivati
+      const r = righe.find(x => x.indice === e.indice), campo = e.campo === 'chili' ? 'chili' : 'box';
+      return chiediNumero(e.domanda, n => { r[campo] = n; return chiudiArrivo(ordine, righe, frase, sicuro); }, e.unita ?? 'box', e.sotto, campo === 'chili' ? (e.tutti ?? null) : null);
     }
     if (e.esito === 'conferma') return cartello(e, { seMolto: () => chiudiArrivo(ordine, righe, frase, true), frase, arrivo: true });
     nuova();
     if (e.esito === 'rifiuto' && e.motivo === 'numero')
-      return scena({ tipo: 'scelte', tono: 'errore', dire: e.dire, sotto: e.sotto ?? '', pulsanti: [P('Cambio i numeri', () => { righe.forEach(r => { r.box = null; }); return lista(); }), casaP()] });
+      return scena({ tipo: 'scelte', tono: 'errore', dire: e.dire, sotto: e.sotto ?? '', pulsanti: [P('Cambio i numeri', () => { righe.forEach(r => { r.box = null; r.chili = null; }); return lista(); }), casaP()] });
     if (e.esito === 'rifiuto' && segnate.length === 0) return scena({ tipo: 'scelte', tono: 'errore', dire: e.dire, sotto: e.sotto ?? '', pulsanti: [P('Torno alle righe', lista), casaP()] });
     return scena({ tipo: 'scelte', tono: 'errore', dire: e.dire ?? 'Non trovo più questo ordine.', sotto: e.sotto ?? '', pulsanti: [P('Riapro «È arrivata merce»', () => flussoArrivo()), casaP()] });
   }
@@ -614,7 +728,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const u = prendiUltima();
     if (!u) return inizio('Non c\'è niente da annullare.', 'Oggi non hai ancora registrato niente da qui.');
     nuova();
-    const si = () => faiAnnulla(null, u.ora);
+    const si = () => faiAnnulla(null, impronta(u));
     const no = () => inizio('Va bene, lascio tutto com\'è.');
     attesa = { tipo: 'conferma', si, no, annullo: true };
     return scena({ tipo: 'scelte', dire: `Annullo: ${u.testo}, delle ${oraBreve(new Date(u.ora))}. Confermi?`, sotto: 'Rimetto i numeri com\'erano prima.', pulsanti: [P('Sì, annulla', si, { stile: 'no' }), P('No, lascia così', no)] });
@@ -622,7 +736,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   async function faiAnnulla(perDifferenza, quale) {
     if (occupato) return corrente;
     const u = prendiUltima();
-    if (!u || u.ora !== quale) return inizio('Nel frattempo l\'ultima operazione è cambiata.', 'Guarda qui sotto qual è adesso, poi tocca «Annulla».');   // un'altra scheda ha registrato o annullato
+    if (!u || impronta(u) !== quale) return inizio('Nel frattempo l\'ultima operazione è cambiata.', 'Guarda qui sotto qual è adesso, poi tocca «Annulla».');   // un'altra scheda ha registrato o annullato
     occupato = true;
     try {
       const r = await conTempo(azioni.annulla(u.ricetta, { perDifferenza }));
@@ -692,6 +806,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     if (q.length !== 1 || q[0].valore === null) return null;
     if (nominaQualcosa(testo)) return null;                                       // è una frase nuova, non una risposta
     if (q[0].unita && !(UNITA_RISPOSTA[unita] ?? []).includes(q[0].unita)) return 'unita';
+    const altre = norm(testo).split(' ').filter(x => x && !/^\d+$/.test(x) && numeroDa(x) === null && !classeUnita(x));
+    if (!altre.every(x => PAROLE_NUMERO.has(x))) return 'contorno';               // c'è una parola che può cambiare il senso del numero
     return q[0].valore;
   }
   function partitaDettaDa(testo) {
@@ -773,25 +889,43 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         if (c.tipo === 'no') return ripeti('Va bene: tocca le righe per sistemarle.', 'Ogni tocco cambia una riga. Se non è arrivato niente, tocca «Non è arrivato niente».');
         const l = leggiArrivo(testo, a.righe, a.fornitore);
         if (l.tipo === 'niente') return a.no();
-        // con la lista aperta una frase cambia solo le righe che nomina; le altre solo se dice «tutto» o «il resto»
-        if (l.tipo === 'righe') return consumata(() => {
-          for (const r of a.righe) {
-            if (l.si.includes(r)) r.arrivata = true;
-            else if (l.no.includes(r)) { r.arrivata = false; r.box = null; }
-            else if (l.tuttoIlResto) r.arrivata = l.altre === 'si';
-          }
-          if (l.box !== null) l.si[0].box = l.box === l.si[0].ordinati ? null : l.box;
-          return a.ridisegna();
-        });
+        const detti = filatiDetti(testo, S().prodotti ?? []).filter(m => !a.righe.some(r => r.mp.id === m.id));     // filati nominati che in questa lista non ci sono
+        if (l.tipo === 'righe') {
+          // il nome detto è anche quello di un filato di un ALTRO ordine in arrivo («il caffè»: la CASTAGNA (CAFFE') di qui, o il
+          // CAFFE' di Filsaronno?): non scelgo io, e non cambio niente
+          const altrove = detti.filter(m => ordiniInArrivo(S()).some(o => o.id !== a.idOrdine && (o.prodotti ?? []).some(x => !x.ricevuto && x.idProdotto === m.id)));
+          if (altrove.length) return ripeti('Non ho capito di quale ordine parli.', `${[...new Set(altrove.map(m => maiuscole(m.nome)))].join(' e ')} è anche in un altro ordine in arrivo. Se parli di questo ordine tocca la riga qui sotto; se è arrivato l'altro, prima chiudi questo.`);
+          // con la lista aperta una frase cambia solo le righe che nomina; le altre solo se dice «tutto», «il resto» o «solo»
+          return consumata(() => {
+            const togli = r => { r.arrivata = false; r.box = null; r.chili = null; };
+            for (const r of a.righe) {
+              if (l.si.includes(r)) r.arrivata = true;
+              else if (l.no.includes(r)) togli(r);
+              else if (l.tuttoIlResto) { if (l.altre === 'si') r.arrivata = true; else togli(r); }
+            }
+            if (l.box !== null) l.si[0].box = l.box === l.si[0].ordinati ? null : l.box;
+            return a.ridisegna();
+          });
+        }
         // un filato che in questa lista non c'è, o un altro fornitore: è un arrivo nuovo, si esce dalla lista
-        const altroArrivo = filatiDetti(testo, S().prodotti ?? []).some(m => !a.righe.some(r => r.mp.id === m.id)) || (c.fornitori ?? []).some(f => f !== a.fornitore);
-        // La lista trattiene solo le frasi che parlano di QUESTO arrivo e che non ha saputo leggere (un verbo d'arrivo, una
-        // riga nominata, un numero). Un comando vero («torna indietro», una domanda, un'operazione detta col suo verbo) esce.
-        const diQuestoArrivo = !altroArrivo && ((c.tipo === 'proposta' && c.proposta.op === 'arrivo') || (l.tipo === 'dubbio' && l.nomina));
-        const altroComando = c.tipo === 'indietro' || c.tipo === 'aiuto' || (c.tipo === 'annulla' && c.esplicito) || (c.tipo === 'proposta' && c.proposta.op !== 'arrivo') || (c.tipo === 'domanda' && !l.nomina);
-        if (diQuestoArrivo && !altroComando) return l.tipo === 'dubbio' && l.nomina
-          ? ripeti('Non ho capito quali righe.', 'Toccale qui sotto: ogni tocco cambia una riga. Se di una riga sono arrivati meno box, tocca «Ne sono arrivati meno».')
-          : ripeti('Le righe sono come le hai lasciate.', 'Tocca quelle che non sono arrivate, poi conferma.');
+        // (non conta l'omonimo di una riga di qui: con la lista Indorama aperta «il nero» è il nero di questa lista, non quello di un altro fornitore)
+        const omonimo = m => a.righe.some(r => modiDi(r).some(x => uguali(x, paroleNome(String(m.nome ?? '').replace(/\([^)]*\)/g, ' ')))));
+        const altroArrivo = detti.some(m => !omonimo(m)) || (c.fornitori ?? []).some(f => f !== a.fornitore);
+        // Esce dalla lista solo un comando vero: «torna indietro», l'aiuto, «annulla l'ultima», una domanda sul magazzino,
+        // un'operazione detta col suo verbo. Resta invece tutto quello che parla di QUESTO arrivo: una frase sull'arrivo che non
+        // ho saputo leggere, una riga nominata (anche con «carica»: è la merce di questo ordine, e caricata a parte si
+        // conterebbe due volte), un numero, e le risposte alla domanda «è arrivato tutto?» («c'è tutto», «abbiamo tutto»).
+        const esce = c.tipo === 'indietro' || c.tipo === 'aiuto' || (c.tipo === 'annulla' && c.esplicito);
+        const nominaRiga = l.tipo === 'dubbio' && l.righe, parlaDiQui = l.tipo === 'dubbio' && l.nomina;
+        const altraOperazione = c.tipo === 'proposta' && c.proposta.op !== 'arrivo' && !(nominaRiga && /^carico_/.test(c.proposta.op));
+        const altraDomanda = c.tipo === 'domanda' && c.quale !== 'altro' && !parlaDiQui;
+        if (!altroArrivo && !esce && !altraOperazione && !altraDomanda) {
+          if (nominaRiga && c.tipo === 'proposta' && /^carico_/.test(c.proposta.op))
+            return ripeti('Questa merce è nell\'ordine qui sotto.', 'Per caricarla segna le righe che sono arrivate e conferma: così entra in magazzino una volta sola.');
+          if (parlaDiQui) return ripeti('Non ho capito quali righe.', 'Toccale qui sotto: ogni tocco cambia una riga. Se di una riga è arrivato di meno, tocca «Ne sono arrivati meno».');
+          if (l.tipo === 'tutte' || c.tipo === 'domanda' || (c.tipo === 'proposta' && c.proposta.op === 'arrivo'))
+            return ripeti('Le righe sono come le hai lasciate.', a.si ? 'Se è giusto così di\' «sì» o tocca il pulsante verde; altrimenti tocca le righe da cambiare.' : 'Tocca le righe che sono arrivate.');
+        }
       }
       if (a.tipo === 'scegli') {
         if (c.tipo === 'si' || c.tipo === 'no') {
@@ -804,9 +938,13 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         if (o) return consumata(o.fn);
       }
       if (a.tipo === 'numero') {
+        // «tutti», «sono arrivati tutti»: vale il numero del pulsante «Tutti e N», solo se la frase è tutta lì
+        if (a.tutti != null && DICE_TUTTI.test(detto)) return consumata(() => a.ok(a.tutti));
         const n = numeroDetto(testo, a.unita);
-        if (n === 'unita') return ripeti('Dimmi solo il numero.');
-        if (n != null) return consumata(() => a.ok(n));
+        if (n === 'unita' || (n === 'contorno' && !comando(c))) return ripeti('Dimmi solo il numero.');
+        if (n != null && n !== 'contorno') return consumata(() => a.ok(n));
+        // «sì», «non tutti», «quasi tutti» davanti a «Tutti e N»: non è una risposta, e non deve sembrare una scelta da toccare
+        if (a.tutti != null && !comando(c) && c.tipo !== 'annulla') return ripeti('Dimmi solo il numero.', `Oppure tocca «Tutti e ${a.tutti}».`);
       }
       // «quale scaffale?», «che numero ha la partita?»: una frase che nomina un prodotto o ha un verbo è una frase nuova, non la risposta
       if (a.tipo === 'scaffale' && !fraseNuova()) {
@@ -847,7 +985,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
                  : inizio('Non ho capito.', `Ho sentito: «${testo}». Riprova con altre parole, oppure tocca un pulsante.`);
     }
   }
-  const protetto = f => async (...arg) => { try { return await f(...arg); } catch (err) { return errore(err, null); } };
+  const protetto = (f, conta = true) => async (...arg) => { if (conta) mosse++; try { return await f(...arg); } catch (err) { return errore(err, null); } };
   return {
     inizio: () => inizio(),
     scena: () => corrente,
@@ -858,6 +996,6 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     partita: protetto(async t => (attesa?.tipo === 'partita' && String(t).trim() && !occupato ? attesa.ok(String(t).trim()) : corrente)),
     annullaUltima: protetto(async () => (occupato ? corrente : chiediAnnulla())),
     aiuto: protetto(async () => guida()),
-    apertura: protetto(apertura),
+    apertura: protetto(apertura, false),
   };
 }

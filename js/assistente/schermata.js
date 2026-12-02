@@ -43,14 +43,16 @@ const DISEGNI = {
     if (c.scaffale !== undefined) voci.push(['Scaffale', `${esc(c.scaffale)}${c.scaffaleNota ? ` <span class="dopo">${esc(c.scaffaleNota)}</span>` : ''}`]);
     if (c.nota) voci.push(['Consegna', esc(c.nota.replace(/^consegna prevista: /, '')), 'piccola']);
     const quanto = c.quanti === undefined ? '' : `<div class="quanto${c.molto ? ' molto' : ''}"><b>${c.molto ? '⚠️ ' : ''}${esc(c.quanti)}</b><span>${esc(c.unita)}</span>${c.adesso === undefined ? '' : `<i>adesso ${esc(c.adesso)} → dopo ${esc(c.dopo)}</i>`}</div>`;
-    const righe = !c.righe ? '' : `<ul class="righe" style="margin-top:.9rem">${c.righe.map(r => `<li class="letta">${esc(r.nome)}<span>${esc(r.box)} box${r.resto > 0 ? ` su ${esc(r.ordinati)} ordinati` : ''}</span></li>`).join('')}</ul>
+    const righe = !c.righe ? '' : `<ul class="righe" style="margin-top:.9rem">${c.righe.map(r => `<li class="letta">${esc(r.nome)}<span>${r.chili != null ? `${esc(r.chili)} chili in ${esc(r.box)} box${r.chili !== r.chiliOrdinati ? ` su ${esc(r.chiliOrdinati)} ordinati` : ''}`
+      : `${esc(r.box)} box${r.resto > 0 ? ` su ${esc(r.ordinati)} ordinati` : ''}`}</span></li>`).join('')}</ul>
       ${c.restano?.length ? `<div class="nota-riga">Resta da arrivare: ${esc(c.restano.join(', '))}</div>` : ''}`;
     return `<div class="scheda"><h2>Ho capito così</h2>
       <div class="conferma"><dl class="capito">${voci.map(([t, d, cl]) => `<dt>${t}</dt><dd${cl ? ` class="${cl}"` : ''}>${d}</dd>`).join('')}</dl>${quanto}</div>
       ${righe}${griglia(sc.pulsanti)}</div>`;
   },
 
-  numero: sc => `<div class="scheda due-colonne"><div><h2>${esc(sc.titolo)}</h2><div class="numero" id="num">&nbsp;</div></div>${tastierino()}</div>`,
+  // sotto il numero, se c'è, il pulsante della risposta più comune («Tutti e 100»)
+  numero: sc => `<div class="scheda due-colonne"><div><h2>${esc(sc.titolo)}</h2><div class="numero" id="num">&nbsp;</div>${griglia(sc.pulsanti ?? [])}</div>${tastierino()}</div>`,
   partita: () => `<div class="scheda due-colonne"><div><h2>Numero della partita</h2><div class="numero" id="num">&nbsp;</div></div>${tastierino()}</div>`,
 
   scaffale: () => `<div class="scheda due-colonne"><div>

@@ -232,7 +232,7 @@ export function scheda(tipo, id, stato, adesso = Date.now()) {
   if (tipo === 'mp') {
     const m = stato.prodotti.find(x => x.id === id); if (!m) return null;
     return { titolo: `Filato ${nomeMP(m)}`, numero: String(m.quantitaDisponibile ?? 0), unita: 'box', tono: (m.quantitaDisponibile ?? 0) === 0 ? 'rosso' : 'grigio',
-      dettaglio: [`codice ${m.codice ?? '—'}`, (m.quantitaOrdinata ?? 0) > 0 ? `in arrivo ${m.quantitaOrdinata} ${String(m.unitaDiAcquisto ?? '').toLowerCase()}${m.dataSpedizione ? `, spedizione il ${dataBreve(m.dataSpedizione)}` : ''}` : 'nessun ordine in arrivo', m.congelato ? 'congelato' : ''].filter(Boolean).join(' · ') };
+      dettaglio: [`codice ${m.codice ?? '—'}`, m.kgPerCartone > 0 && (m.quantitaDisponibile ?? 0) > 0 ? `circa ${Math.round((m.quantitaDisponibile ?? 0) * m.kgPerCartone)} chili` : '', (m.quantitaOrdinata ?? 0) > 0 ? `in arrivo ${m.quantitaOrdinata} ${String(m.unitaDiAcquisto ?? '').toLowerCase()}${m.dataSpedizione ? `, spedizione il ${dataBreve(m.dataSpedizione)}` : ''}` : 'nessun ordine in arrivo', m.congelato ? 'congelato' : ''].filter(Boolean).join(' · ') };
   }
   if (tipo === 'ord') {
     const o = (stato.ordini ?? []).find(x => x.id === id); if (!o) return null;

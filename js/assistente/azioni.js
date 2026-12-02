@@ -15,7 +15,7 @@
 // Le funzioni dell'archivio arrivano da fuori (fs): le prove usano un
 // archivio finto e l'app quello vero, con lo stesso codice.
 
-const BOX_MASSIMI = 200;
+const BOX_MASSIMI = 200, CHILI_MASSIMI = 5000;
 
 export function creaAzioni(fs, db, { operatore }) {
   const { doc, collection, runTransaction, serverTimestamp, getDoc, getDocs, query, where } = fs;
@@ -87,13 +87,16 @@ export function creaAzioni(fs, db, { operatore }) {
     return e;
   }
 
-  // ── Arrivo di un ordine: righe = [{ indice, box }] (già passate da controlli.arrivo; qui si ricontrolla)
+  // ── Arrivo di un ordine: righe = [{ indice, box, chili?, resto? }] (già passate da controlli.arrivo; qui si ricontrolla).
+  //    Per una riga a chili: «chili» sono quelli arrivati e «resto» quelli che il cartello ha detto che restano da arrivare.
   async function arrivo({ idOrdine, righe, frase }, chiave) {
     const visti = new Set();
     for (const r of righe ?? []) {
       if (!Number.isInteger(r?.indice) || r.indice < 0 || visti.has(r.indice)) throw new Error('Le righe dell\'arrivo non tornano: riapri «È arrivata merce».');
       if (!Number.isInteger(r.box) || r.box < 1 || r.box >= BOX_MASSIMI) throw new Error('Il numero dei box non è valido.');
       if (typeof r.idProdotto !== 'string' || !r.idProdotto) throw new Error('Le righe dell\'arrivo non tornano: riapri «È arrivata merce».');
+      if (r.chili != null && (!Number.isInteger(r.chili) || r.chili < 1 || r.chili >= CHILI_MASSIMI)) throw new Error('Il numero dei chili non è valido.');
+      if (r.resto != null && (r.chili == null || !(r.resto >= 0))) throw new Error('Le righe dell\'arrivo non tornano: riapri «È arrivata merce».');
       visti.add(r.indice);
     }
     if (!visti.size) throw new Error('Nessuna riga da registrare.');
@@ -123,13 +126,20 @@ export function creaAzioni(fs, db, { operatore }) {
         }
         const c = cambi.get(linea.idProdotto);
         const ordinati = linea.quantitaOrdinata ?? 0;
-        const resto = String(linea.unita).toUpperCase() === 'KG' ? 0 : Math.max(0, ordinati - r.box);   // riga a box arrivata a metà: il resto rimane da arrivare
+        const aChili = String(linea.unita).toUpperCase() === 'KG';
+        if (!aChili && r.chili != null) throw new Error('Nel frattempo l\'ordine è cambiato: riapri «È arrivata merce».');
+        const chili = aChili && r.chili != null ? r.chili : null;                // i chili arrivati (riga a chili); senza, come prima: arrivati tutti
+        // il resto che rimane da arrivare: per i box è la differenza; per i chili è quello scritto sul cartello, e deve tornare coi conti
+        if (chili != null && (r.resto ?? 0) > 0 && r.resto !== ordinati - chili) throw new Error('Nel frattempo l\'ordine è cambiato: riapri «È arrivata merce».');
+        const resto = aChili ? (chili != null ? (r.resto ?? 0) : 0) : Math.max(0, ordinati - r.box);
+        const arrivati = aChili ? chili : r.box;                                 // nella stessa unità della riga
         c.disp += r.box;
-        c.ord = Math.max(0, c.ord - (resto > 0 ? r.box : ordinati));
-        linee[r.indice] = resto > 0 ? { ...linea, quantitaOrdinata: r.box, ricevuto: true, boxCaricati: r.box } : { ...linea, ricevuto: true, boxCaricati: r.box };
+        c.ord = Math.max(0, c.ord - (resto > 0 ? arrivati : ordinati));
+        linee[r.indice] = { ...linea, ...(resto > 0 ? { quantitaOrdinata: arrivati } : {}), ricevuto: true, boxCaricati: r.box, ...(chili != null ? { kgArrivati: chili } : {}) };
         if (resto > 0) resti.push({ ...linea, quantitaOrdinata: resto, ricevuto: false, restoDi: chiave });
-        movimenti.push([rifMov('movimenti', chiave, `_${n}`), { ...base(), idProdotto: linea.idProdotto, nomeProdotto: c.nome, tipo: 'carico', quantita: r.box, quantitaDopo: c.disp, nota: nota(`arrivo ordine ${pulisci(ordine.idFornitore)}`, frase) }]);
-        fatte.push({ indice: r.indice, box: r.box, ordinati, resto, idProdotto: linea.idProdotto, nome: linea.nome ?? '' });
+        movimenti.push([rifMov('movimenti', chiave, `_${n}`), { ...base(), idProdotto: linea.idProdotto, nomeProdotto: c.nome, tipo: 'carico', quantita: r.box, ...(chili != null ? { kg: chili } : {}), quantitaDopo: c.disp,
+          nota: nota(`arrivo ordine ${pulisci(ordine.idFornitore)}${chili != null ? `, ${chili} kg in ${r.box} box` : ''}`, frase) }]);
+        fatte.push({ indice: r.indice, box: r.box, ordinati, resto, idProdotto: linea.idProdotto, nome: linea.nome ?? '', ...(chili != null ? { chili } : {}) });
       });
       for (const [id, c] of cambi) {
         const finito = c.ord === 0, nota = primaFilati[id].nota;
@@ -281,8 +291,8 @@ export function creaAzioni(fs, db, { operatore }) {
         }
         if (r.chiave && linee.some(l => l.restoDi === r.chiave && l.ricevuto)) throw new Error(RESTO_ARRIVATO);
         for (const x of r.righe) {
-          const { boxCaricati, ...linea } = linee[x.indice] ?? {};
-          if (!linea.ricevuto || boxCaricati !== x.box) throw new Error(CAMBIATO('l\'ordine è stato modificato'));
+          const { boxCaricati, kgArrivati, ...linea } = linee[x.indice] ?? {};
+          if (!linea.ricevuto || boxCaricati !== x.box || (x.chili != null && kgArrivati !== x.chili)) throw new Error(CAMBIATO('l\'ordine è stato modificato'));
           linee[x.indice] = { ...linea, quantitaOrdinata: x.ordinati ?? linea.quantitaOrdinata, ricevuto: false };
         }
         linee = linee.filter(l => !(r.chiave && l.restoDi === r.chiave));       // via le righe del resto nate da questo arrivo

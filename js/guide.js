@@ -64,6 +64,7 @@ const GUIDE = {
       { ic: 'fa-rotate',         txt: '<b>Aggiorna proposte</b> — ricalcola i prodotti da ordinare in base alle soglie attuali' },
       { ic: 'fa-paper-plane',    txt: '<b>Crea Ordine</b> — salva l\'ordine e aggiorna la "quantità in ordine" nel magazzino' },
       { ic: 'fa-copy',           txt: '<b>Copia testo</b> — copia il testo da incollare nell\'email al fornitore' },
+      { ic: 'fa-weight-hanging', txt: '<b>Arrivata, filati a chili</b> — chiede due numeri: i chili arrivati (di solito tutti) e in quanti box. In magazzino entrano i box; chili e box restano scritti sulla riga dell\'ordine. Se mancano almeno i chili di un box, il resto rimane in arrivo come riga a parte' },
       { ic: 'fa-truck-ramp-box', txt: '<b>Arrivata</b> — battesimo merce: aggiorna la disponibilità e chiude la voce dell\'ordine. Quando è arrivato tutto, dalla scheda del filato sparisce anche il bollino della spedizione' },
       { ic: 'fa-calendar-check', txt: '<b>Bollino di spedizione</b> — sulla scheda del filato dice quando è prevista la spedizione di un ordine già confermato dal fornitore' },
       { ic: 'fa-folder',         txt: '<b>Cartella Output</b> — collegala per salvare automaticamente i testi degli ordini come file .txt' },

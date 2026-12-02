@@ -213,14 +213,17 @@ const VERBI = {
   prelievo: /^(prendo|presa|preso|presi|prese|prelevo|prelevato|prelevata|prelevati|prelevate|preleva|prelievo|tolgo|tolto|tolta|tolti|tolte|levo|levato|levati|uso|usato|usata|usati|usate|consumato|consumati)$/,
   carico: /^(carico|caricato|caricata|caricati|caricate|caricare|carica|caricami|fatto|fatta|fatti|fatte|aggiungo|aggiunto|aggiunte|aggiunti|prodotte)$/,   // «metto» no: «lo metto in produzione» è un prelievo
 };
+// «prodotto» è un verbo di carico solo dopo «ho», «abbiamo» («ho prodotto trenta rocche»); da solo è un nome («il prodotto finito»)
+const haProdotto = (w, i) => /^prodott[oai]$/.test(w[i]) && /^(ho|abbiamo|ha|hanno)$/.test(w[i - 1] ?? '');
 export function operazioneDetta(frase) {
   const w = norm(frase).split(' ').filter(Boolean);
-  const trovate = Object.keys(VERBI).filter(k => w.some(t => VERBI[k].test(t)));
-  const parole = w.filter(t => Object.values(VERBI).some(v => v.test(t)));
+  const eVerbo = (k, t, i) => VERBI[k].test(t) || (k === 'carico' && haProdotto(w, i));
+  const trovate = Object.keys(VERBI).filter(k => w.some((t, i) => eVerbo(k, t, i)));
+  const parole = w.filter((t, i) => Object.keys(VERBI).some(k => eVerbo(k, t, i)));
   let f = trovate;
-  const soloFatto = !w.some(t => VERBI.carico.test(t) && !/^(fatto|fatta|fatti|fatte)$/.test(t));
+  const soloFatto = !w.some((t, i) => eVerbo('carico', t, i) && !/^(fatto|fatta|fatti|fatte)$/.test(t));
   if (f.includes('ordine')) f = f.filter(x => x !== 'arrivo' && !(x === 'carico' && soloFatto));   // «ho fatto un ordine», «arrivano il 15»
-  if (f.includes('etichette') && f.length === 2 && f.includes('carico') && !w.some(t => /^(fatto|fatta|fatti|fatte|caricato|caricati|caricate|prodotte)$/.test(t))) f = ['etichette'];   // «stampa le etichette che metto»
+  if (f.includes('etichette') && f.length === 2 && f.includes('carico') && !w.some((t, i) => /^(fatto|fatta|fatti|fatte|caricato|caricati|caricate|prodotte)$/.test(t) || haProdotto(w, i))) f = ['etichette'];   // «stampa le etichette che metto»
   return { operazione: f.length === 1 ? f[0] : f.length ? 'piu' : null, famiglie: f, parole };
 }
 
