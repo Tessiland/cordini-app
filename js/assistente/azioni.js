@@ -5,7 +5,9 @@
 //  · ha una CHIAVE, nata col cartello: la riga nello storico prende quel
 //    nome, quindi due «Sì» sullo stesso cartello registrano una volta sola;
 //  · lascia la nota «Assistente — … — «frase detta»» (ripulita);
-//  · restituisce la ricetta per annullarla. L'annulla rimette i valori di
+//  · restituisce la ricetta per annullarla, e la lascia scritta nel suo movimento
+//    (campo «esito»): recupera() la ritrova se la risposta si perde per strada.
+//    L'annulla rimette i valori di
 //    prima e funziona una volta sola. Se nel frattempo il numero è cambiato
 //    per movimenti registrati (di solito un prelievo col palmare), propone
 //    l'annullo «per differenza» e lo fa solo dopo un altro Sì; se è cambiato
@@ -38,17 +40,18 @@ export function creaAzioni(fs, db, { operatore }) {
       const d = s.data();
       if (d.eliminato) throw new Error('Questo prodotto è stato archiviato.');
       const prima = d.quantitaRocche ?? 0, dopo = prima + quantita;
+      e = { prima, dopo, idPF, annulla: { tipo: 'rocche', idPF, quantita, prima, dopo, movimento: mov.id } };
       t.update(ref, { quantitaRocche: dopo });
-      t.set(mov, { ...base(), idProdotto: idPF, nomeProdotto: nomeMovPF(d), tipo: 'carico', quantita, quantitaDopo: dopo, nota: nota('carico', frase) });
-      e = { prima, dopo };
+      t.set(mov, { ...base(), idProdotto: idPF, nomeProdotto: nomeMovPF(d), tipo: 'carico', quantita, quantitaDopo: dopo, nota: nota('carico', frase), esito: JSON.stringify(e) });
     });
-    return { ...e, idPF, annulla: { tipo: 'rocche', idPF, quantita, prima: e.prima, dopo: e.dopo, movimento: mov.id } };
+    return e;
   }
 
   // ── Rocche prodotte, su una riga nuova (partita nuova, o stessa partita in un altro scaffale)
   async function caricoRoccheNuovaRiga({ idModello, partita, ubicazione, quantita, frase }, chiave) {
     const modello = doc(db, 'prodotti_finiti', idModello), mov = rifMov('movimenti_pf', chiave);
     const nuova = doc(db, 'prodotti_finiti', `ass_${chiave}`);
+    const e = { prima: 0, dopo: quantita, idPF: nuova.id, annulla: { tipo: 'riga_nuova', idPF: nuova.id, quantita, prima: 0, dopo: quantita, movimento: mov.id } };
     await runTransaction(db, async t => {
       if ((await t.get(mov)).exists()) throw new Error(GIA_FATTA);
       const s = await t.get(modello);
@@ -61,9 +64,9 @@ export function creaAzioni(fs, db, { operatore }) {
         partita: partita ?? '', ubicazione: ubicazione ?? '', quantitaRocche: quantita,
         eliminato: false, maiConsegnata: true, createdAt: serverTimestamp(), origine: 'assistente',
       });
-      t.set(mov, { ...base(), idProdotto: nuova.id, nomeProdotto: nomeMovPF(m), tipo: 'carico', quantita, quantitaDopo: quantita, nota: nota('carico su riga nuova', frase) });
+      t.set(mov, { ...base(), idProdotto: nuova.id, nomeProdotto: nomeMovPF(m), tipo: 'carico', quantita, quantitaDopo: quantita, nota: nota('carico su riga nuova', frase), esito: JSON.stringify(e) });
     });
-    return { prima: 0, dopo: quantita, idPF: nuova.id, annulla: { tipo: 'riga_nuova', idPF: nuova.id, quantita, prima: 0, dopo: quantita, movimento: mov.id } };
+    return e;
   }
 
   // ── Filato: box presi per produrre, o caricati a mano
@@ -77,11 +80,11 @@ export function creaAzioni(fs, db, { operatore }) {
       const d = s.data();
       const prima = d.quantitaDisponibile ?? 0, dopo = prima + verso * quantita;
       if (dopo < 0) throw new Error(`Di questo filato ${prima === 1 ? 'c\'è solo 1 box' : `ci sono solo ${prima} box`}.`);
+      e = { prima, dopo, idMP, annulla: { tipo: 'filato', idMP, quantita, verso, prima, dopo, movimento: mov.id } };
       t.update(ref, { quantitaDisponibile: dopo });
-      t.set(mov, { ...base(), idProdotto: idMP, nomeProdotto: d.nome ?? '', tipo: verso > 0 ? 'carico' : 'prelievo', quantita, quantitaDopo: dopo, nota: nota(verso > 0 ? 'carico' : 'prelievo', frase) });
-      e = { prima, dopo };
+      t.set(mov, { ...base(), idProdotto: idMP, nomeProdotto: d.nome ?? '', tipo: verso > 0 ? 'carico' : 'prelievo', quantita, quantitaDopo: dopo, nota: nota(verso > 0 ? 'carico' : 'prelievo', frase), esito: JSON.stringify(e) });
     });
-    return { ...e, idMP, annulla: { tipo: 'filato', idMP, quantita, verso, prima: e.prima, dopo: e.dopo, movimento: mov.id } };
+    return e;
   }
 
   // ── Arrivo di un ordine: righe = [{ indice, box }] (già passate da controlli.arrivo; qui si ricontrolla)
@@ -95,7 +98,7 @@ export function creaAzioni(fs, db, { operatore }) {
     }
     if (!visti.size) throw new Error('Nessuna riga da registrare.');
     const ordRef = doc(db, 'ordini', idOrdine), segno = rifMov('movimenti', chiave, '_0');
-    let fatte, primaFilati;
+    let fatte, primaFilati, e;
     await runTransaction(db, async t => {
       if ((await t.get(segno)).exists()) throw new Error(GIA_FATTA);
       const os = await t.get(ordRef);
@@ -109,7 +112,7 @@ export function creaAzioni(fs, db, { operatore }) {
       }
       const letti = new Map();
       for (const id of new Set(righe.map(r => linee[r.indice].idProdotto))) letti.set(id, await t.get(doc(db, 'prodotti', id)));   // prima tutte le letture
-      const cambi = new Map(), resti = []; fatte = []; primaFilati = {};
+      const cambi = new Map(), resti = [], movimenti = []; fatte = []; primaFilati = {};
       righe.forEach((r, n) => {
         const linea = linee[r.indice], s = letti.get(linea.idProdotto);
         if (!s.exists()) throw new Error(`Il filato «${linea.nome}» non è più in magazzino.`);
@@ -125,7 +128,7 @@ export function creaAzioni(fs, db, { operatore }) {
         c.ord = Math.max(0, c.ord - (resto > 0 ? r.box : ordinati));
         linee[r.indice] = resto > 0 ? { ...linea, quantitaOrdinata: r.box, ricevuto: true, boxCaricati: r.box } : { ...linea, ricevuto: true, boxCaricati: r.box };
         if (resto > 0) resti.push({ ...linea, quantitaOrdinata: resto, ricevuto: false, restoDi: chiave });
-        t.set(rifMov('movimenti', chiave, `_${n}`), { ...base(), idProdotto: linea.idProdotto, nomeProdotto: c.nome, tipo: 'carico', quantita: r.box, quantitaDopo: c.disp, nota: nota(`arrivo ordine ${pulisci(ordine.idFornitore)}`, frase) });
+        movimenti.push([rifMov('movimenti', chiave, `_${n}`), { ...base(), idProdotto: linea.idProdotto, nomeProdotto: c.nome, tipo: 'carico', quantita: r.box, quantitaDopo: c.disp, nota: nota(`arrivo ordine ${pulisci(ordine.idFornitore)}`, frase) }]);
         fatte.push({ indice: r.indice, box: r.box, ordinati, resto, idProdotto: linea.idProdotto, nome: linea.nome ?? '' });
       });
       for (const [id, c] of cambi) {
@@ -134,27 +137,30 @@ export function creaAzioni(fs, db, { operatore }) {
         t.update(doc(db, 'prodotti', id), { quantitaDisponibile: c.disp, quantitaOrdinata: c.ord, dataSpedizione: finito ? null : c.data, ...(finito && nota ? { notaConsegna: '' } : {}) });
         primaFilati[id].dopo = { disp: c.disp, ord: c.ord, nota: finito ? '' : nota };
       }
+      e = { righe: fatte, annulla: { tipo: 'arrivo', idOrdine, chiave, righe: fatte, filati: primaFilati, movimenti: fatte.map((_, n) => `ass_${chiave}_${n}`) } };
+      movimenti.forEach(([rif, dati], n) => t.set(rif, n === 0 ? { ...dati, esito: JSON.stringify(e) } : dati));   // l'esito sta sul primo movimento, che fa da segno
       t.update(ordRef, { prodotti: [...linee, ...resti] });                    // le righe del resto vanno in fondo: l'app di oggi le mostra con il loro «Arrivata»
     });
-    return { righe: fatte, annulla: { tipo: 'arrivo', idOrdine, chiave, righe: fatte, filati: primaFilati, movimenti: fatte.map((_, n) => `ass_${chiave}_${n}`) } };
+    return e;
   }
 
   // ── Ordine fatto da Alessandro a un fornitore: entra in «È arrivata merce»
   async function ordineFilato({ idMP, quantita, unita, data, frase }, chiave) {
     const mpRef = doc(db, 'prodotti', idMP), ordRef = doc(db, 'ordini', `ass_${chiave}`);
-    let prima, dopo;
+    let e;
     await runTransaction(db, async t => {
       if ((await t.get(ordRef)).exists()) throw new Error(GIA_FATTA);
       const s = await t.get(mpRef);
       if (!s.exists()) throw new Error('Non trovo più questo filato.');
       const m = s.data();
-      prima = { ord: m.quantitaOrdinata ?? 0, data: m.dataSpedizione ?? null };
-      dopo = { ord: prima.ord + quantita, data: data || prima.data };      // senza una data nuova resta quella che c'era
-      t.set(ordRef, { idFornitore: m.idFornitore ?? '', dataOrdine: serverTimestamp(), stato: 'Attivo', origine: 'assistente', nota: nota('ordine dettato', frase),
+      const prima = { ord: m.quantitaOrdinata ?? 0, data: m.dataSpedizione ?? null };
+      const dopo = { ord: prima.ord + quantita, data: data || prima.data };      // senza una data nuova resta quella che c'era
+      e = { idOrdine: ordRef.id, annulla: { tipo: 'ordine', idOrdine: ordRef.id, idMP, quantita, prima, dopo } };
+      t.set(ordRef, { idFornitore: m.idFornitore ?? '', dataOrdine: serverTimestamp(), stato: 'Attivo', origine: 'assistente', nota: nota('ordine dettato', frase), esito: JSON.stringify(e),
         prodotti: [{ idProdotto: idMP, codice: m.codice ?? '—', nome: m.nome ?? '', articolo: m.articolo || null, quantitaOrdinata: quantita, unita, dataSpedizione: data || null, ricevuto: false }] });
       t.update(mpRef, { quantitaOrdinata: dopo.ord, dataSpedizione: dopo.data });
     });
-    return { idOrdine: ordRef.id, annulla: { tipo: 'ordine', idOrdine: ordRef.id, idMP, quantita, prima, dopo } };
+    return e;
   }
 
   // ── Annulla l'ultima operazione, con la ricetta che l'operazione ha lasciato.
@@ -330,7 +336,20 @@ export function creaAzioni(fs, db, { operatore }) {
     }
   }
 
-  return { esegui, annulla };
+  // Ritrova l'esito di un'operazione già registrata con questa chiave (lo stesso che aveva restituito esegui), oppure
+  // null se non c'è o se è stata annullata. Serve quando la scrittura è andata a buon fine ma la risposta si è persa:
+  // così «Annulla» resta quello dell'operazione giusta.
+  async function recupera(azione, chiave) {
+    chiaveBuona(chiave);
+    const dove = azione?.tipo === 'ordine_filato' ? ['ordini', `ass_${chiave}`]
+      : azione?.tipo === 'arrivo' ? ['movimenti', `ass_${chiave}_0`]
+      : azione?.tipo === 'carico_rocche' || azione?.tipo === 'carico_rocche_nuova_riga' ? ['movimenti_pf', `ass_${chiave}`] : ['movimenti', `ass_${chiave}`];
+    const s = await getDoc(doc(db, dove[0], dove[1]));
+    if (!s.exists() || s.data().annullato || typeof s.data().esito !== 'string') return null;
+    try { const e = JSON.parse(s.data().esito); return e && e.annulla ? e : null; } catch { return null; }
+  }
+
+  return { esegui, annulla, recupera };
 }
 
 // Una chiave nuova per ogni cartello

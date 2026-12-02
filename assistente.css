@@ -1,0 +1,239 @@
+/* ─── Cordini · schermata semplice (versione 2.0) ─────────────────
+   L'aspetto è quello della bozza approvata il 01/12/2026: caratteri grandi,
+   pochi colori con un senso (verde carico, ambra prelievo, blu arrivi, viola
+   etichette), pulsanti larghi. Questa pagina non usa style.css dell'app. */
+
+:root{
+  --sfondo:#F2F4F7; --carta:#FFFFFF; --testo:#0B1B2B; --tenue:#4A5A6A; --riga:#D3DAE2;
+  --blu:#075985; --blu-chiaro:#E0F2FE; --verde:#166534; --verde-chiaro:#DCFCE7;
+  --rosso:#B42318; --rosso-chiaro:#FEE4E2; --ambra:#B45309; --ambra-chiaro:#FEF3C7;
+  --viola:#5B21B6; --viola-chiaro:#EDE9FE;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--sfondo);color:var(--testo);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+     font-size:20px;line-height:1.35}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:4px solid #38BDF8;outline-offset:2px}
+[hidden]{display:none !important}
+
+#pagina{display:flex;flex-direction:column;min-height:100vh}
+#pagina.occupato button{pointer-events:none}
+#pagina.occupato #scena{opacity:.6}
+
+header{display:flex;align-items:center;gap:.8rem;padding:.6rem 1.5rem;background:var(--carta);border-bottom:2px solid var(--riga)}
+.marca{font-weight:800;font-size:1.3rem;letter-spacing:.01em}
+.marca span{font-weight:500;color:var(--tenue)}
+.data{margin-left:auto;color:var(--tenue);font-size:1rem}
+.piccolo{border:2px solid var(--riga);background:var(--carta);border-radius:12px;padding:.5rem .9rem;font-size:1rem;font-weight:600;
+         color:var(--testo);text-decoration:none;white-space:nowrap}
+.striscia{text-align:center;font-size:.95rem;font-weight:700;padding:.3rem .8rem;letter-spacing:.02em}
+.striscia.prova{background:var(--ambra-chiaro);color:#7A3E06}
+.striscia.guasto{background:var(--rosso-chiaro);color:#7A1A12}
+
+main{flex:1;width:100%;max-width:1180px;margin:0 auto;padding:1.1rem 1.5rem .5rem;display:flex;flex-direction:column;gap:1rem}
+
+.bot{display:flex;gap:1rem;align-items:flex-start}
+.avatar{flex:none;width:64px;height:64px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-size:2rem}
+.fumetto{background:var(--carta);border:2px solid var(--riga);border-radius:6px 22px 22px 22px;padding:.8rem 1.2rem;
+         font-size:1.7rem;font-weight:700;line-height:1.25;min-height:64px;display:flex;align-items:center}
+.fumetto small{display:block;font-size:1.1rem;font-weight:500;color:var(--tenue);margin-top:.2rem}
+.bot.errore .avatar{background:var(--rosso)}
+.bot.errore .fumetto{border-color:#F3A9A2;background:var(--rosso-chiaro)}
+.indietro{margin-left:auto;flex:none;align-self:center;border:2px solid var(--riga);background:var(--carta);border-radius:14px;padding:.7rem 1.1rem;font-weight:700;font-size:1.1rem}
+
+.griglia{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.tasto{display:flex;align-items:center;gap:1.1rem;text-align:left;background:var(--carta);border:2px solid var(--riga);
+       border-left-width:14px;border-radius:20px;padding:1.2rem 1.4rem;min-height:132px;transition:transform .08s}
+.tasto:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(11,27,43,.10)}
+.tasto .ico{font-size:3.2rem;line-height:1;flex:none}
+.tasto b{display:block;font-size:1.9rem;line-height:1.1}
+.tasto i{display:block;font-style:normal;color:var(--tenue);font-size:1.1rem;margin-top:.25rem}
+.t-carico{border-left-color:var(--verde)} .t-prelievo{border-left-color:var(--ambra)}
+.t-arrivo{border-left-color:var(--blu)}  .t-etichette{border-left-color:var(--viola)}
+
+.domande{color:var(--tenue);font-size:1.05rem;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:1rem}
+.domande button,.esempio{border:2px solid #9AA8B6;background:var(--carta);border-radius:999px;padding:.45rem 1rem;font-size:1.05rem;font-weight:600;color:var(--blu)}
+.esempio{border-style:dashed;background:transparent;font-weight:500}
+
+.scheda{background:var(--carta);border:2px solid var(--riga);border-radius:22px;padding:1rem 1.5rem 1.2rem}
+.scheda h2{margin:0 0 .7rem;font-size:1.1rem;font-weight:700;color:var(--tenue);text-transform:uppercase;letter-spacing:.06em}
+.sentito{font-size:1.5rem;font-weight:700}
+.capito{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1.4rem;align-items:baseline;margin:0}
+.capito dt{color:var(--tenue);font-size:1.05rem;font-weight:600}
+.capito dd{margin:0;font-size:1.75rem;font-weight:800}
+.capito dd .dopo{font-size:1.1rem;font-weight:600;color:var(--tenue);margin-left:.6rem}
+.capito dd.piccola{font-size:1.25rem;font-weight:700}
+.conferma{display:flex;gap:2rem;align-items:center;flex-wrap:wrap}
+.quanto{margin-left:auto;text-align:center;background:var(--sfondo);border-radius:18px;padding:.9rem 2.2rem;min-width:280px}
+.quanto.molto{background:var(--ambra-chiaro);outline:3px solid #F0C36A}
+.quanto b{display:block;font-size:4.8rem;line-height:1}
+.quanto span{font-size:1.5rem;font-weight:800}
+.quanto i{display:block;font-style:normal;color:var(--tenue);font-size:1.15rem;font-weight:600;margin-top:.35rem}
+.op{display:inline-block;border-radius:10px;padding:.1rem .7rem;font-size:1.5rem}
+.op.carico{background:var(--verde-chiaro);color:var(--verde)} .op.prelievo{background:var(--ambra-chiaro);color:var(--ambra)}
+.op.arrivo{background:var(--blu-chiaro);color:var(--blu)} .op.etichette{background:var(--viola-chiaro);color:var(--viola)}
+.nota-riga{background:var(--ambra-chiaro);border:2px solid #F0C36A;border-radius:14px;padding:.6rem 1rem;font-weight:700;margin-top:.9rem;font-size:1.2rem}
+
+.titoletto{margin:1.1rem 0 0;font-size:1.05rem;font-weight:700;color:var(--tenue);text-transform:uppercase;letter-spacing:.06em}
+.scelte{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.8rem;margin-top:1rem}
+.titoletto + .scelte{margin-top:.5rem}
+.grande{border:0;border-radius:18px;min-height:86px;font-size:1.8rem;font-weight:800;padding:.6rem 1.2rem;color:#fff;background:var(--blu)}
+.grande small{display:block;font-size:1.05rem;font-weight:600;opacity:.92}
+.grande.si{background:var(--verde)} .grande.no{background:var(--rosso)}
+.grande.neutro{background:var(--carta);color:var(--testo);border:3px solid var(--riga)}
+.grande.tenue{background:transparent;color:var(--blu);border:2px dashed #9AA8B6;font-size:1.25rem;font-weight:700;min-height:64px}
+.scelte.fitte{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.6rem}
+.scelte.fitte .grande{min-height:66px;font-size:1.35rem;padding:.4rem .8rem}
+.scelte.fitte .grande small{font-size:.9rem}
+
+.tastierino{display:grid;grid-template-columns:repeat(3,96px);gap:.6rem;margin-top:.8rem}
+.tastierino button{height:74px;border-radius:16px;border:2px solid var(--riga);background:var(--carta);font-size:2rem;font-weight:800}
+.tastierino .ok{background:var(--verde);color:#fff;border-color:var(--verde)}
+.numero{font-size:3.4rem;font-weight:800;min-height:4.2rem;border-bottom:4px solid var(--blu);min-width:200px;display:inline-block}
+.due-colonne{display:flex;gap:2.5rem;flex-wrap:wrap;align-items:flex-start}
+.lettere{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem;max-width:520px}
+.lettere button{width:64px;height:64px;border-radius:14px;border:2px solid var(--riga);background:var(--carta);font-size:1.6rem;font-weight:800}
+.lettere button.scelta{background:var(--blu);color:#fff;border-color:var(--blu)}
+.passo{color:var(--tenue);font-size:1.05rem;font-weight:700;margin:.9rem 0 0}
+
+.righe{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.6rem}
+.righe li{display:flex;align-items:center;gap:1rem;border:2px solid var(--riga);border-radius:16px;padding:.7rem 1rem;font-size:1.5rem;font-weight:700;flex-wrap:wrap}
+.righe li span{margin-left:auto;font-weight:800}
+.righe button{border:3px solid var(--riga);background:var(--carta);border-radius:12px;font-size:1.15rem;font-weight:800;padding:.5rem .9rem;min-width:150px}
+.righe button.meno{border-style:dashed;font-weight:700;color:var(--tenue)}
+.righe li.arr{border-color:#86D3A2;background:var(--verde-chiaro)} .righe li.arr button.stato{border-color:var(--verde);color:var(--verde)}
+.righe li.man{border-color:#F0C36A;background:var(--ambra-chiaro)} .righe li.man button.stato{border-color:var(--ambra);color:var(--ambra)}
+.righe li.letta{background:var(--carta)}
+
+.elenco{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.6rem}
+.elenco li{display:flex;align-items:center;gap:1.2rem;background:var(--carta);border:2px solid var(--riga);border-left-width:12px;border-radius:16px;padding:.7rem 1.1rem}
+.elenco b{display:block;font-size:1.45rem;line-height:1.2}
+.elenco i{display:block;font-style:normal;color:var(--tenue);font-size:1.05rem;margin-top:.15rem}
+.elenco .n{margin-left:auto;text-align:right;flex:none;font-size:2.2rem;font-weight:800;line-height:1}
+.elenco .n small{display:block;font-size:1rem;font-weight:700;color:var(--tenue)}
+.elenco .rosso{border-left-color:var(--rosso)} .elenco .ambra{border-left-color:var(--ambra)} .elenco .verde{border-left-color:var(--verde)}
+.elenco .blu{border-left-color:var(--blu)} .elenco .grigio{border-left-color:#9AA8B6}
+
+.guida{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.guida article{background:var(--carta);border:2px solid var(--riga);border-radius:18px;padding:.9rem 1.1rem}
+.guida h3{margin:0 0 .3rem;font-size:1.35rem}
+.guida p{margin:0;font-size:1.1rem;color:var(--tenue)}
+.guida .esempi{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
+
+footer{background:var(--carta);border-top:2px solid var(--riga);padding:.7rem 1.5rem .6rem;position:sticky;bottom:0}
+.parla{max-width:1180px;margin:0 auto;display:flex;gap:.8rem;align-items:stretch}
+#mic{flex:none;width:86px;min-height:64px;border-radius:20px;border:0;background:var(--blu);color:#fff;font-size:2.2rem}
+#mic.ascolto{background:var(--rosso);animation:batti 1s infinite}
+@keyframes batti{50%{transform:scale(1.06)}}
+#testo{flex:1;min-width:0;font:inherit;font-size:1.5rem;padding:.9rem 1.1rem;border:3px solid #9AA8B6;border-radius:20px;color:var(--testo);background:#fff}
+.invia{flex:none;border:0;border-radius:20px;background:var(--testo);color:#fff;font-weight:800;font-size:1.3rem;padding:0 1.6rem}
+#ultima{max-width:1180px;margin:.4rem auto 0;display:flex;align-items:center;gap:1rem;color:var(--tenue);font-size:1.1rem;min-height:2.6rem}
+#ultima b{color:var(--testo)}
+#ultima .in-dubbio{color:var(--ambra);font-weight:700}
+#ultima button{margin-left:auto;border:3px solid var(--rosso);color:var(--rosso);background:var(--carta);border-radius:14px;font-weight:800;padding:.4rem 1.1rem;font-size:1.1rem}
+
+/* accesso e attesa */
+.centro{min-height:100vh;display:grid;place-items:center;padding:1.5rem}
+.cartoncino{background:var(--carta);border:2px solid var(--riga);border-radius:22px;padding:1.6rem 1.8rem;width:100%;max-width:460px}
+.cartoncino h1{margin:0 0 .2rem;font-size:1.8rem}
+.cartoncino p{margin:0 0 1rem;color:var(--tenue)}
+.cartoncino label{display:block;font-weight:700;margin:.8rem 0 .3rem}
+.cartoncino input{width:100%;font:inherit;font-size:1.3rem;padding:.7rem .9rem;border:3px solid #9AA8B6;border-radius:14px}
+.cartoncino .grande{width:100%;margin-top:1.2rem}
+.sbaglio{color:var(--rosso);font-weight:700;min-height:1.6rem;margin:.6rem 0 0}
+
+#print-area{display:none}
+
+@media (max-width:760px){
+  body{font-size:17px} .griglia,.guida{grid-template-columns:1fr} .tasto{min-height:96px}
+  header{flex-wrap:wrap;gap:.5rem} .bot{flex-wrap:wrap} .fumetto{flex:1;font-size:1.3rem} .indietro{margin-left:0;width:100%}
+  .quanto{margin-left:0;width:100%} .data{display:none} .invia{display:none} .capito dd{font-size:1.35rem}
+  .tastierino{grid-template-columns:repeat(3,1fr)}
+}
+
+/* ================================================================
+   STAMPA ETICHETTE (62×36mm)
+================================================================ */
+
+@media print {
+  .print-label {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #000;
+    width: 62mm;
+    height: 36mm;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 1mm;
+    line-height: 1.3;
+    box-sizing: border-box;
+    margin: 0;
+  }
+  .print-label-tipo {
+    font-size: 7pt;
+    font-weight: 600;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+    margin: 0 0 0.5mm;
+  }
+  .print-label-colore {
+    font-size: 11pt;
+    font-weight: 700;
+    text-align: center;
+    margin: 0 0 0.5mm;
+    flex-shrink: 0;
+  }
+  .print-label-partita {
+    font-size: 7pt;
+    text-align: center;
+    color: #000;
+    margin: 0 0 0.5mm;
+    flex-shrink: 0;
+  }
+  .print-label-desc {
+    font-size: 5.5pt;
+    line-height: 1.3;
+    overflow: hidden;
+    flex: 1;
+    text-align: justify;
+    margin: 0;
+  }
+  .print-label-ubicazione {
+    font-size: 11pt;
+    font-weight: 700;
+    text-align: center;
+    margin: 0.5mm 0 0;
+    flex-shrink: 0;
+  }
+  .print-label-barcode {
+    flex-shrink: 0;
+    text-align: center;
+    margin: 1mm 0 0;
+  }
+  .print-barcode-svg {
+    display: inline-block;
+    width: 50mm !important;
+    height: 8mm !important;
+  }
+  .print-label-break { page-break-after: always; }
+}
+
+/* in stampa si vede solo l'area delle etichette, come nell'app */
+@media print {
+  html, body { background: #fff !important; color: #000 !important; height: auto; }
+  body > *:not(#print-area) { display: none !important; }
+  #print-area {
+    display: block !important;
+    position: static;
+    width: 100%;
+    background: #fff;
+    padding: 0;
+    color: #111;
+    font-family: Arial, sans-serif;
+    font-size: 11pt;
+  }
+}

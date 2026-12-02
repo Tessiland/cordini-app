@@ -140,14 +140,14 @@ const ripetuto = (p, m, cosa) => scegli(`Hai già ${cosa} alle ${oraBreve(m.time
 
 // ── Esiti
 const scegli = (domanda, opzioni, sotto) => ({ esito: 'scegli', domanda, sotto, opzioni });
-const rifiuto = (dire, sotto) => ({ esito: 'rifiuto', dire, sotto });
+const rifiuto = (dire, sotto, motivo = 'numero', unita = null) => ({ esito: 'rifiuto', dire, sotto, motivo, unita });   // motivo 'numero': basta cambiare il numero (unita: di cosa)
 const niente = { op: 'niente' };
 
 /**
  * Valuta una proposta. Ritorna uno di:
  *  { esito:'conferma', cartello, azione, proposta }  → cartello; si registra solo dopo il Sì
  *  { esito:'scegli', domanda, sotto?, opzioni:[{testo, sotto?, proposta}] }
- *  { esito:'numero', domanda, proposta }     → manca la quantità (risposta: conScelta(proposta,{quantita}))
+ *  { esito:'numero', unita, domanda, proposta }  → manca la quantità (risposta: conScelta(proposta,{quantita})); unita: 'rocche' | 'box' | 'chili' | 'etichette'
  *  { esito:'scaffale', domanda, sotto?, proposta }  (risposta: conScelta(proposta,{scaffale}))
  *  { esito:'partita', domanda, proposta }    → numero della partita nuova (risposta: conScelta(proposta,{partita}))
  *  { esito:'rifiuto', dire, sotto } | { esito:'non_trovato', cosa }
@@ -357,8 +357,8 @@ function caricoRocche(p, stato, limiti) {
   const modello = riga ?? nuova.modello, prodotto = nomePF(modello);
 
   const q = quantitaDi(p, numeriPartita(riga ? riga.partita : nuova.partita), UNITA_AMMESSE.carico_rocche);
-  if (q == null) return { esito: 'numero', domanda: `Quante rocche di ${prodotto}?`, proposta: p };     // la riga NON si fissa: se poi dice un'altra partita, vale quella
-  if (!intero(q)) return { esito: 'numero', domanda: `Non ho capito il numero. Quante rocche di ${prodotto}?`, proposta: conScelta({ ...p, quantita: null }, { quantita: null }) };
+  if (q == null) return { esito: 'numero', unita: 'rocche', domanda: `Quante rocche di ${prodotto}?`, proposta: p };     // la riga NON si fissa: se poi dice un'altra partita, vale quella
+  if (!intero(q)) return { esito: 'numero', unita: 'rocche', domanda: `Non ho capito il numero. Quante rocche di ${prodotto}?`, proposta: conScelta({ ...p, quantita: null }, { quantita: null }) };
   if (q >= limiti.roccheImpossibile) return rifiuto(`${q} rocche non possono essere giuste.`, 'Ridimmi il numero. Se lo stavi leggendo col lettore, è finito nel posto sbagliato.');
   const molto = q > limiti.roccheSolito && S.sicuro !== true;
 
@@ -390,10 +390,10 @@ function etichette(p, stato, limiti) {
   if (u.fermo) return u.fermo;
   const riga = u.riga, prodotto = nomePF(riga);
   if (stato.descrizioni && !Object.keys(stato.descrizioni).some(k => k.trim().toLowerCase() === String(riga.nome).trim().toLowerCase()))
-    return rifiuto(`Per ${riga.nome} manca la descrizione da stampare sull'etichetta.`, 'Si aggiunge dal Menu completo: Catalogo, Descrizioni Tipologie.');
+    return rifiuto(`Per ${riga.nome} manca la descrizione da stampare sull'etichetta.`, 'Si aggiunge dal Menu completo: Catalogo, Descrizioni Tipologie.', 'descrizione');
   const q = quantitaDi(p, numeriPartita(riga.partita), UNITA_AMMESSE.etichette);
-  if (q == null) return { esito: 'numero', domanda: `Quante etichette di ${prodotto}?`, proposta: p };
-  if (!intero(q)) return { esito: 'numero', domanda: `Non ho capito il numero. Quante etichette di ${prodotto}?`, proposta: conScelta({ ...p, quantita: null }, { quantita: null }) };
+  if (q == null) return { esito: 'numero', unita: 'etichette', domanda: `Quante etichette di ${prodotto}?`, proposta: p };
+  if (!intero(q)) return { esito: 'numero', unita: 'etichette', domanda: `Non ho capito il numero. Quante etichette di ${prodotto}?`, proposta: conScelta({ ...p, quantita: null }, { quantita: null }) };
   if (q >= limiti.etichetteImpossibile) return rifiuto(`${q} etichette sono troppe.`, 'Ridimmi il numero.');
   const molto = q > limiti.etichetteSolito && S.sicuro !== true;
   return {
@@ -437,8 +437,8 @@ function filato(p, stato, limiti) {
   if (u.fermo) return u.fermo;
   const mp = u.mp, nome = nomeMP(mp), adesso = mp.quantitaDisponibile ?? 0;
   const q = quantitaDi(p, numeriCodice(mp), UNITA_AMMESSE[p.op]);
-  if (q == null) return { esito: 'numero', domanda: `Quanti box di ${nome}?`, proposta: conScelta(p, { idMP: mp.id }) };
-  if (!intero(q)) return { esito: 'numero', domanda: `Non ho capito il numero. Quanti box di ${nome}?`, proposta: conScelta({ ...p, quantita: null }, { idMP: mp.id, quantita: null }) };
+  if (q == null) return { esito: 'numero', unita: 'box', domanda: `Quanti box di ${nome}?`, proposta: conScelta(p, { idMP: mp.id }) };
+  if (!intero(q)) return { esito: 'numero', unita: 'box', domanda: `Non ho capito il numero. Quanti box di ${nome}?`, proposta: conScelta({ ...p, quantita: null }, { idMP: mp.id, quantita: null }) };
   if (q >= limiti.boxImpossibile) return rifiuto(`${q} box non possono essere giusti.`, 'Ridimmi il numero.');
   if (prelievo && q > adesso) return rifiuto(`Non posso: di ${nome} ${adesso === 1 ? 'c\'è solo 1 box' : `ci sono solo ${adesso} box`}.`, 'Controlla il numero o il filato.');
   const gia = !S.ripetutoOk && giaFatto(stato.movimentiMP, mp.id, prelievo ? 'prelievo' : 'carico', q);
@@ -478,13 +478,13 @@ function ordineFilato(p, stato, limiti) {
   if (S.quantita == null && p.frase) {                       // se ha detto l'altra unità, il numero non vale
     const f = norm(p.frase), haChili = /\b(chili|chilo|kg|kili|kilo|chilogrammi)\b/.test(f), haBox = /\b(box|scatol[ae]|scatolon[ei]|carton[ei])\b/.test(f);
     if ((unita === 'BOX' && haChili && !haBox) || (unita === 'KG' && haBox && !haChili))
-      return { esito: 'numero', domanda: `${nome} si ordina a ${parola}. Quanti ${parola} hai ordinato?`, proposta: conScelta({ ...p, quantita: null }, { idMP: mp.id }) };
+      return { esito: 'numero', unita: parola, domanda: `${nome} si ordina a ${parola}. Quanti ${parola} hai ordinato?`, proposta: conScelta({ ...p, quantita: null }, { idMP: mp.id }) };
   }
   const q = quantitaDi(p, numeriCodice(mp), UNITA_AMMESSE.ordine_filato);
-  if (q == null) return { esito: 'numero', domanda: `Quanti ${parola} di ${nome} hai ordinato?`, proposta: fissato };
-  if (!intero(q)) return { esito: 'numero', domanda: `Non ho capito il numero. Quanti ${parola}?`, proposta: conScelta({ ...p, quantita: null }, { idMP: mp.id, quantita: null }) };
+  if (q == null) return { esito: 'numero', unita: parola, domanda: `Quanti ${parola} di ${nome} hai ordinato?`, proposta: fissato };
+  if (!intero(q)) return { esito: 'numero', unita: parola, domanda: `Non ho capito il numero. Quanti ${parola}?`, proposta: conScelta({ ...p, quantita: null }, { idMP: mp.id, quantita: null }) };
   const [solito, impossibile] = unita === 'KG' ? [limiti.ordineKgSolito, limiti.ordineKgImpossibile] : [limiti.ordineBoxSolito, limiti.ordineBoxImpossibile];
-  if (q >= impossibile) return rifiuto(`${q} ${parola} non possono essere giusti.`, 'Ridimmi il numero.');
+  if (q >= impossibile) return rifiuto(`${q} ${parola} non possono essere giusti.`, 'Ridimmi il numero.', 'numero', parola);
   // già in arrivo: lo dicono i box ordinati segnati sul filato, oppure una riga ancora aperta in un ordine
   const aperte = ordiniInArrivo(stato).flatMap(o => (o.prodotti ?? []).filter(r => !r.ricevuto && r.idProdotto === mp.id));
   const inArrivo = Math.max(mp.quantitaOrdinata ?? 0, aperte.reduce((t, r) => t + (r.quantitaOrdinata ?? 0), 0));
@@ -520,20 +520,20 @@ export function arrivo(stato, { idOrdine, righe, sicuro = false }, limiti = LIMI
   const ordine = (stato.ordini ?? []).find(o => o.id === idOrdine);
   if (!ordine) return { esito: 'non_trovato', cosa: 'ordine' };
   const linee = ordine.prodotti ?? [];
-  if (!Array.isArray(righe) || !righe.length) return rifiuto('Non hai segnato nessuna riga arrivata.', 'Tocca le righe che sono arrivate.');
+  if (!Array.isArray(righe) || !righe.length) return rifiuto('Non hai segnato nessuna riga arrivata.', 'Tocca le righe che sono arrivate.', 'righe');
   const visti = new Set(), pulite = [];
   for (const r of righe) {
     const linea = linee[r?.indice];
-    if (!Number.isInteger(r?.indice) || !linea) return rifiuto('Una riga dell\'ordine non la trovo più.', 'Riapri «È arrivata merce».');
+    if (!Number.isInteger(r?.indice) || !linea) return rifiuto('Una riga dell\'ordine non la trovo più.', 'Riapri «È arrivata merce».', 'righe');
     if (visti.has(r.indice)) continue;                       // la stessa riga due volte conta una
     visti.add(r.indice);
-    if (linea.ricevuto) return rifiuto(`${maiuscole(linea.nome)} risulta già arrivato.`, 'Riapri «È arrivata merce».');
+    if (linea.ricevuto) return rifiuto(`${maiuscole(linea.nome)} risulta già arrivato.`, 'Riapri «È arrivata merce».', 'righe');
     const mp = stato.prodotti.find(x => x.id === linea.idProdotto);
-    if (!mp) return rifiuto(`Il filato ${maiuscole(linea.nome)} non è più in magazzino.`, 'Va sistemato dal Menu completo.');
+    if (!mp) return rifiuto(`Il filato ${maiuscole(linea.nome)} non è più in magazzino.`, 'Va sistemato dal Menu completo.', 'righe');
     const aChili = String(linea.unita).toUpperCase() === 'KG', nome = maiuscole(linea.nome), ordinati = linea.quantitaOrdinata ?? 0;
     const box = aChili ? r.box : (r.box ?? ordinati);
-    if (aChili && box == null) return { esito: 'numero', indice: r.indice, domanda: `${nome}: sono ${ordinati} chili. Quanti box sono?` };
-    if (!intero(box)) return { esito: 'numero', indice: r.indice, domanda: `Non ho capito. ${nome}: quanti box sono?` };
+    if (aChili && box == null) return { esito: 'numero', unita: 'box', indice: r.indice, domanda: `${nome}: sono ${ordinati} chili. Quanti box sono?` };
+    if (!intero(box)) return { esito: 'numero', unita: 'box', indice: r.indice, domanda: `Non ho capito. ${nome}: quanti box sono?` };
     if (box >= limiti.boxImpossibile) return rifiuto(`${box} box di ${nome} non possono essere giusti.`, 'Ridimmi il numero.');
     const attesi = aChili && mp.kgPerCartone ? ordinati / mp.kgPerCartone : null;
     const troppi = aChili ? box > Math.max(limiti.boxSolito, attesi ? Math.ceil(attesi * 1.5) : 0) : box > ordinati;

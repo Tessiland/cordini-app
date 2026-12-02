@@ -16,6 +16,7 @@ const GUIDE = {
       'Il tag <b>PRIMA</b> indica la partita più vecchia: è quella che va spedita all\'hub per prima.',
     ],
     funzioni: [
+      { ic: 'fa-microphone',     txt: '<b>Schermata semplice</b> (pulsante col microfono, in alto) — la schermata con l\'assistente: carico delle rocche, prelievo del filato, arrivi ed etichette, a voce o con pochi tocchi. Da lì «Menu completo» riporta qui' },
       { ic: 'fa-plus-minus',     txt: '<b>+ / −</b> — aggiornano la quantità e registrano il movimento' },
       { ic: 'fa-pen',            txt: '<b>Matita</b> — modifica i dati del prodotto (nome, soglia, ubicazione, partita…)' },
       { ic: 'fa-layer-group',    txt: '<b>Aggiungi partita</b> — crea una seconda partita dello stesso colore, con ubicazione propria' },

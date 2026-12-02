@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cordini — Schermata semplice</title>
+  <!--
+    Versione 2.0: la schermata semplice con l'assistente. È una pagina in più dello stesso sito:
+    stesso accesso e stesso magazzino dell'app (index.html), che resta com'è dietro «Menu completo».
+    Tutto il suo codice sta in js/assistente/ e in assistente.css.
+  -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧶</text></svg>">
+  <link rel="stylesheet" href="assistente.css">
+</head>
+<body>
+
+  <!-- in attesa del collegamento -->
+  <div id="attesa" class="centro"><div class="cartoncino"><h1>Cordini</h1><p id="attesa-testo">Sto aprendo il magazzino…</p></div></div>
+
+  <!-- accesso: lo stesso dell'app -->
+  <div id="accesso" class="centro" hidden>
+    <form class="cartoncino" id="accesso-form">
+      <h1>Cordini</h1>
+      <p>Entra con la tua email e la tua password.</p>
+      <label for="email">Email</label>
+      <input type="email" id="email" autocomplete="email" placeholder="nome@tessiland.com" required>
+      <label for="password">Password</label>
+      <input type="password" id="password" autocomplete="current-password" required>
+      <button type="submit" class="grande">Entra</button>
+      <p class="sbaglio" id="accesso-errore" role="alert"></p>
+    </form>
+  </div>
+
+  <!-- la schermata -->
+  <div id="pagina" hidden>
+    <header>
+      <div class="marca">Cordini <span>· magazzino</span></div>
+      <div class="data" id="data"></div>
+      <button class="piccolo" id="voce-btn" type="button">🔊 Voce accesa</button>
+      <button class="piccolo" id="cambia-voce-btn" type="button" hidden>🗣️ Cambia voce</button>
+      <button class="piccolo" id="aiuto-btn" type="button">❓ Come si usa</button>
+      <a class="piccolo" id="menu-btn" href="index.html">☰ Menu completo</a>
+    </header>
+    <div class="striscia prova" id="striscia-prova" hidden>COPIA DI PROVA · dati finti · non registra niente nell'app vera</div>
+    <div class="striscia guasto" id="striscia-guasto" role="alert" hidden></div>
+
+    <main>
+      <section class="bot" id="bot" aria-live="polite">
+        <div class="avatar" id="avatar" aria-hidden="true">🤖</div>
+        <div class="fumetto" id="fumetto"></div>
+        <button class="indietro" id="home-btn" type="button" hidden>← Torna all'inizio</button>
+      </section>
+      <section id="scena"></section>
+    </main>
+
+    <footer>
+      <form class="parla" id="form">
+        <button type="button" id="mic" title="Tocca e parla" aria-label="Tocca e parla">🎤</button>
+        <input id="testo" autocomplete="off" placeholder="Scrivi qui cosa vuoi fare… oppure tocca il microfono e parla">
+        <button class="invia" type="submit">Invia</button>
+      </form>
+      <div id="ultima"></div>
+    </footer>
+  </div>
+
+  <div id="print-area"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" integrity="sha384-Kk5SjBOKprEnGfyBWfD2zROFd1Cu8kwOXxG2GIhYPcoDL2rBJS9P8Ud1ZMy4412a" crossorigin="anonymous"></script>
+  <script type="module" src="js/assistente/avvio.js"></script>
+</body>
+</html>

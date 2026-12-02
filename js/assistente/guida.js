@@ -1,0 +1,32 @@
+// ─── Assistente · guida ───────────────────────────────────────────
+// La guida della schermata semplice, scritta per chi la usa: frasi corte,
+// un esempio per ogni cosa. Va aggiornata a ogni funzione nuova o cambiata.
+
+export const GUIDA = [
+  { ico: '🗣️', titolo: 'Come gli parlo',
+    testo: 'Tocca il microfono e parla, oppure scrivi nella riga in basso e premi Invio. Se preferisci, tocca i pulsanti grandi e segui le domande.',
+    esempi: ['ho fatto quaranta rocche di thai sublime beige', 'prendo un box di nero Indorama'] },
+  { ico: '✅', titolo: 'Registra solo dopo il tuo Sì',
+    testo: 'Prima di registrare ti mostra un cartello con quello che ha capito: prodotto, partita, scaffale e numero. Controlla e tocca SÌ. Se è sbagliato tocca NO e non succede niente.' },
+  { ico: '📦', titolo: 'Caricare rocche',
+    testo: 'Dimmi il prodotto, il colore e quante rocche hai fatto. Se il colore ha più partite o più scaffali ti chiedo quale. Per una partita nuova di\' «partita nuova» e il suo numero; per un secondo scaffale di\' «in un altro scaffale».',
+    esempi: ['carico trenta rocche tornado limone in un altro scaffale', 'carico 60 rocche thai sublime nero, partita nuova 30'] },
+  { ico: '🧵', titolo: 'Prendo filato',
+    testo: 'Dimmi il colore, il fornitore e quanti box prendi. Non ti lascio prendere più box di quelli che ci sono.',
+    esempi: ['prendo due box di castagna Indorama'] },
+  { ico: '🚚', titolo: 'È arrivata merce',
+    testo: 'Trovi l\'ordine in arrivo con le sue righe. Se manca qualcosa tocca la riga che non è arrivata; se di una riga sono arrivati meno box, tocca «Ne sono arrivati meno». Se hai fatto tu un ordine, dimmelo e lo segno in arrivo.',
+    esempi: ['è arrivato Indorama', 'ho ordinato tre box di nero Indorama, arrivano il 15 dicembre'] },
+  { ico: '🏷️', titolo: 'Etichette',
+    testo: 'Dopo ogni carico ti chiedo se stampare le etichette, una per rocca. Puoi anche chiederle da sole.',
+    esempi: ['stampa venti etichette di kigo oro'] },
+  { ico: '↩️', titolo: 'Ho sbagliato',
+    testo: 'In basso c\'è sempre l\'ultima cosa che hai fatto, con il pulsante «Annulla». Rimette i numeri come prima. Vale per l\'ultima operazione di oggi.' },
+  { ico: '❓', titolo: 'Le domande',
+    testo: 'Puoi chiedermi cosa sta finendo, cosa mettere in produzione, cosa deve arrivare, e quanto c\'è di un prodotto o di un filato.',
+    esempi: ['quante rocche ci sono di thai sublime nero?', 'quando arriva il caffè di Indorama?'] },
+  { ico: '📱', titolo: 'Le rocche si prelevano col palmare',
+    testo: 'Da qui le rocche si caricano soltanto. Per prelevarle si usa il palmare, che dice cosa prendere e in quale scaffale.' },
+  { ico: '☰', titolo: 'Menu completo',
+    testo: 'In alto a destra apri l\'app di sempre, con tutto il resto: magazzino, ordini, produzione, catalogo.' },
+];

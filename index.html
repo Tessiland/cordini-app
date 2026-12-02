@@ -10,6 +10,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="style.css">
+  <!-- collegamento alla schermata semplice con l'assistente (versione 2.0): sul palmare solo l'icona, sul computer anche la scritta -->
+  <style>
+    #schermata-semplice-link{display:inline-flex;align-items:center;gap:.4rem;height:34px;padding:0 .6rem;border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-secondary);font-size:.8rem;font-weight:600;text-decoration:none;white-space:nowrap;flex-shrink:0}
+    #schermata-semplice-link:hover{color:var(--text-primary);background:var(--bg-elevated)}
+    #schermata-semplice-link span{display:none}
+    @media (min-width:768px){#schermata-semplice-link span{display:inline}}
+  </style>
 </head>
 <body>
 
@@ -52,6 +59,7 @@
         </div>
       </div>
       <div class="header-user">
+        <a href="assistente.html" id="schermata-semplice-link" title="Schermata semplice, con l'assistente a voce"><i class="fas fa-microphone"></i><span>Schermata semplice</span></a>
         <span id="user-email-display"></span>
         <button id="logout-btn" class="btn-icon" title="Esci">
           <i class="fas fa-right-from-bracket"></i>

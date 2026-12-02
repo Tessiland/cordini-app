@@ -106,3 +106,14 @@ export function filatiDetti(frase, filati) {
   if (colCodice.length) lista = colCodice; else if (colFornitore.length) lista = colFornitore;
   return lista;
 }
+
+// I tipi di prodotto nominati nella frase: basta una parola del tipo che non sia generica («sublime», «tornado»)
+export function tipiDetti(frase, righe) {
+  const A = ascolto(frase);
+  return [...new Set(righe.map(r => r.nome ?? ''))].filter(n => pezziTipo(n).some(A.nome));
+}
+// I fornitori di filato nominati nella frase («indorama», «giletti»)
+export function fornitoriDetti(frase, filati) {
+  const A = ascolto(frase);
+  return [...new Set(filati.map(m => m.idFornitore ?? ''))].filter(f => { const s = suono(norm(f).split(' ')[0] ?? ''); return s.length >= 4 && A.nome(s); });
+}

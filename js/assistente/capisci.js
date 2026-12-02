@@ -1,0 +1,176 @@
+// ─── Assistente · capisci ─────────────────────────────────────────
+// Dalla frase (detta o scritta) a quello che Alessandro vuole, SENZA AI:
+// un sì o un no, «annulla», una domanda, oppure una proposta di operazione
+// da far passare dai controlli (controlli.js → valuta). Qui non si decide
+// niente sui dati: prodotto, partita, scaffale e numero li rilegge e li
+// controlla valuta() sulla frase. Quando ci sarà l'AI, questa resta la
+// strada di riserva (AI ferma, frase semplice). Solo funzioni pure.
+//
+// Regola di prudenza: quando una frase si può leggere in due modi (un «non»
+// davanti al verbo, «devo ordinare», «ho caricato la macchina», etichette
+// e carico insieme) qui non si sceglie: si restituisce una domanda.
+
+import { norm, leggiFrase, operazioneDetta, cifrePartita } from './testi.js';
+import { prodottiDetti, filatiDetti, tipiDetti, fornitoriDetti } from './nomi.js';
+import { daFuori, conScelta } from './controlli.js';
+
+// ── Sì e no: valgono solo se la frase è tutta lì («sì», «va bene», «no, sbagliato»)
+const SI = new Set(['si', 'confermo', 'conferma', 'confermato', 'ok', 'okay', 'va', 'bene', 'giusto', 'giusta', 'esatto', 'esatta', 'certo', 'procedi', 'corretto', 'perfetto']);
+const NO = new Set(['no', 'sbagliato', 'sbagliata', 'ferma', 'fermo', 'aspetta', 'non', 'niente']);
+const RIEMPITIVI = new Set(['grazie', 'e', 'allora', 'dai', 'ecco', 'prego', 'pure', 'cosi']);
+export function siONo(frase) {
+  if (/\?\s*$/.test(String(frase ?? ''))) return null;                      // «va bene?», «giusto?»: sta chiedendo, non confermando
+  const w = norm(frase).split(' ').filter(t => t && !RIEMPITIVI.has(t));
+  if (!w.length || w.length > 4) return null;
+  if (w.every(t => SI.has(t))) return 'si';
+  if (w.every(t => NO.has(t))) return 'no';
+  if (w[0] === 'non' && w.slice(1).every(t => SI.has(t))) return 'no';       // «non va bene»
+  return null;                                                               // «no, va bene così»: non si capisce, si tocca
+}
+
+// ── «Annulla»: detto da solo è un «no, lascia stare» a quello che c'è sullo schermo (lo decide il dialogo);
+//    per togliere l'ultima operazione registrata bisogna dirlo: «annulla l'ultima», «annulla quello di prima».
+const ANNULLA_ULTIMA = /\b(annulla|annullare|annullo|annullami|cancella|togli)\b.*\b(ultim[ao]|di prima|precedente)\b/;
+const ANNULLA = /\b(annulla|annullare|annullalo|annullala|annullo|ho sbagliato|mi sono sbagliato|abbiamo sbagliato)\b/;
+const INDIETRO = /^(torna indietro|indietro|torna all inizio|torna a casa|ricomincia|ricominciamo|da capo)$/;
+const AIUTO = /\b(aiuto|aiutami|come funziona|come si usa|come si fa|cosa sai fare|cosa puoi fare|che cosa sai fare|istruzioni|guida|spiegami)\b/;
+
+// ── Domande. Le parole «forti» fanno una domanda anche se c'è un verbo («quanti box ho ordinato?»);
+//    le altre («c'è», «ci sono», «abbiamo») solo se nella frase non c'è un'operazione.
+const DOMANDA_FORTE = /\b(cosa|quale|quali|quanto|quanta|quanti|quante|quando|dove|dov|dimmi|mi dici|mi sai dire|sai dirmi|fammi vedere|mostrami)\b/;
+const DOMANDA_DEBOLE = /\b(c e|ci sono|ce n e|ce ne sono|abbiamo|ho ancora|e rimasto|sono rimaste|sono rimasti|rimane|rimangono)\b/;
+function qualeDomanda(t) {
+  if (/\b(finendo|finisce|finiscono|finire|finit[oaie]|manca|mancano|scarseggia\w*|esaurit\w*|sotto scorta|ordinare|riordinare)\b/.test(t)) return 'finendo';
+  if (/\b(produrre|produzione|produco|produciamo|fare|faccio|facciamo|lavorare)\b/.test(t)) return 'produrre';
+  if (/\b(arriva|arrivano|arrivare|arrivera|arriveranno|arrivo|consegna|consegne|consegnano|spedizione|spedizioni|ordinat[oaie]|ordini|ordine)\b/.test(t)) return 'arrivare';
+  return null;
+}
+
+// ── Rocche o filato? Lo dicono le parole («box», «rocche»), poi i nomi (un tipo di cordino, un fornitore),
+//    poi quello che la frase nomina; se resta il dubbio, l'operazione più comune per quel verbo.
+//    «chili» vale solo come unità dopo un numero («cento chili»): da solo può essere un colore (il «Chili» del Vanity Sfumato).
+const PAROLE_FILATO = /\b(filato|filati|box|scatola|scatole|scatolone|scatoloni|cartone|cartoni)\b/;
+const PAROLE_ROCCHE = /\b(rocche|rocca|bobine|bobina|etichetta|etichette|cordino|cordini)\b/;
+function materia(testo, t, famiglia, attivi, filati, pf, mp, L) {
+  const unita = L.numeri.map(n => n.unita);
+  const f = PAROLE_FILATO.test(t) || unita.includes('box') || unita.includes('chili'), r = PAROLE_ROCCHE.test(t) || unita.includes('rocche') || unita.includes('etichette');
+  if (f !== r) return f ? 'filato' : 'rocche';
+  if (!f) {
+    const tipo = tipiDetti(testo, attivi).length > 0, fornitore = fornitoriDetti(testo, filati).length > 0;
+    if (tipo !== fornitore) return tipo ? 'rocche' : 'filato';
+    if ((pf.prodotti.length > 0) !== (mp.length > 0)) return pf.prodotti.length ? 'rocche' : 'filato';
+  }
+  return { prelievo: 'filato', ordine: 'filato', etichette: 'rocche', carico: 'rocche' }[famiglia] ?? null;
+}
+
+// ── Il numero della frase, se è uno solo ed è una quantità. Detto senza unità non vale quando potrebbe
+//    essere la partita di uno dei prodotti nominati o il codice di un filato: in quel caso lo chiederà valuta().
+const senzaZeri = c => String(c ?? '').replace(/^0+(?=\d)/, '');
+function quantitaDetta(L, pf, mp) {
+  const q = L.numeri.filter(n => n.ruolo === 'quantita');
+  if (q.length !== 1 || q[0].valore === null) return null;
+  if (!q[0].conUnita) {
+    const v = String(q[0].valore);
+    if (pf.prodotti.some(g => g.righe.some(r => senzaZeri(cifrePartita(r.partita)) === v))) return null;
+    if (mp.some(m => senzaZeri(String(m.codice ?? '').replace(/\D/g, '')) === v)) return null;
+  }
+  return q[0].valore;
+}
+
+const OP = {
+  carico: m => (m === 'filato' ? 'carico_filato' : 'carico_rocche'),
+  prelievo: m => (m === 'rocche' ? 'prelievo_rocche' : 'prelievo_filato'),
+  ordine: () => 'ordine_filato',
+  etichette: () => 'etichette',
+};
+
+/**
+ * Cosa vuole dire la frase. modo = l'operazione scelta con un pulsante grande, se c'è.
+ * Ritorna uno di:
+ *  { tipo:'vuota' } | { tipo:'si' } | { tipo:'no' } | { tipo:'aiuto' } | { tipo:'indietro' }
+ *  { tipo:'annulla', esplicito }   → esplicito: ha detto «l'ultima», «quello di prima»
+ *  { tipo:'negazione' }            → «non ho preso…»: non è un comando
+ *  { tipo:'domanda', quale:'finendo'|'produrre'|'arrivare'|'scheda'|'altro', pf:[prodotti], mp:[filati], conVerbo }
+ *  { tipo:'proposta', proposta, fornitori? }      → va passata a valuta()
+ *  { tipo:'cosa_fare', materia, frase, quantita, domanda?, voci?, fornitori? }  → non è chiaro cosa farne: si chiede
+ *     (voci: [{ op, testo, sotto }] quando le risposte possibili sono già note)
+ *  { tipo:'non_capito' }
+ */
+export function capisci(frase, stato, { modo = null } = {}) {
+  const testo = String(frase ?? '').trim(), t = norm(testo);
+  if (!t) return { tipo: 'vuota' };
+  const sn = siONo(testo);
+  if (sn) return { tipo: sn };
+  const L = leggiFrase(testo), w = t.split(' ');
+  if (INDIETRO.test(t)) return { tipo: 'indietro' };
+  if (!L.numeri.length && w.length <= 8 && ANNULLA_ULTIMA.test(t)) return { tipo: 'annulla', esplicito: true };
+  if (!L.numeri.length && w.length <= 6 && ANNULLA.test(t)) return { tipo: 'annulla', esplicito: false };
+  if (AIUTO.test(t)) return { tipo: 'aiuto' };
+
+  const attivi = (stato.prodottiFiniti ?? []).filter(p => !p.eliminato), filati = stato.prodotti ?? [];
+  const d = operazioneDetta(testo);
+  const pf = prodottiDetti(testo, attivi), mp = filatiDetti(testo, filati);
+  const quantita = quantitaDetta(L, pf, mp);
+  const verbi = new Set(d.parole), primoVerbo = w.findIndex(x => verbi.has(x));
+
+  // una domanda… a meno che prima della domanda ci sia un comando intero («ho preso due box di nero, quanti ne restano?»)
+  const forte = t.match(DOMANDA_FORTE), doveDomanda = forte ? t.slice(0, forte.index).split(' ').filter(Boolean).length : Infinity;
+  const comandoIntero = !!d.operazione && d.operazione !== 'arrivo' && (pf.prodotti.length > 0 || mp.length > 0) && quantita != null && primoVerbo >= 0 && primoVerbo < doveDomanda
+    && !/\?\s*$/.test(testo) && L.numeri.some(n => n.ruolo === 'quantita' && n.conUnita);   // scritta col «?» resta una domanda; «ho fatto due conti» non è una quantità
+  if (!comandoIntero && (/\?\s*$/.test(testo) || forte || (DOMANDA_DEBOLE.test(t) && !d.operazione))) {
+    const quale = qualeDomanda(t), conVerbo = !!d.operazione;
+    const m = materia(testo, t, null, attivi, filati, pf, mp, L);
+    const suPF = m !== 'filato' && pf.prodotti.length >= 1 && pf.prodotti.length <= 3 ? pf.prodotti : [];
+    const suMP = m !== 'rocche' && mp.length >= 1 && mp.length <= 3 ? mp : [];
+    if (quale === 'arrivare') return { tipo: 'domanda', quale, pf: [], mp: mp.length <= 3 ? mp : [], conVerbo };
+    if (quale === 'produrre') return { tipo: 'domanda', quale, pf: [], mp: [], conVerbo };
+    if (suPF.length || suMP.length) return { tipo: 'domanda', quale: 'scheda', pf: suPF, mp: suMP, conVerbo };
+    return { tipo: 'domanda', quale: quale ?? 'altro', pf: [], mp: [], conVerbo };
+  }
+
+  let famiglia = d.operazione, scelta = false;
+  // «è arrivato l'ordine di Indorama», «sono arrivati i box che avevo ordinato»: è merce arrivata, non un ordine nuovo.
+  // Se invece l'ordine è detto prima dell'arrivo («ho ordinato tre box, arrivati…») non si capisce: si chiede.
+  const doveArrivo = w.findIndex(x => /^(arrivat[oaie]|giunt[oai]|ricevut[oaie]|consegnat[oaie]|portat[oaie]|venut[oaie])$/.test(x)), doveOrdine = w.findIndex(x => /^(ordinat[oaie]|ordinare|ordino|ordine)$/.test(x));
+  if (doveArrivo >= 0 && doveOrdine >= 0) {
+    if (doveArrivo > doveOrdine) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'È merce arrivata, o un ordine che hai fatto?', fornitori: fornitoriDetti(testo, filati),
+      voci: [{ op: 'arrivo', testo: 'È arrivata merce', sotto: 'apro l\'ordine in arrivo' }, { op: 'ordine_filato', testo: 'Ho fatto un ordine', sotto: 'lo segno in arrivo' }] };
+    famiglia = 'arrivo';
+  }
+  // «non ho preso…», «non ho caricato…», «ho sbagliato a caricare…»: non si registra niente
+  // (gli arrivi al negativo li legge il dialogo, riga per riga)
+  const sbaglio = /\b(ho sbagliato|mi sono sbagliato|abbiamo sbagliato|per sbaglio|per errore)\b/.test(t);
+  if (famiglia && famiglia !== 'arrivo' && (sbaglio || w.some((x, i) => verbi.has(x) && w.slice(Math.max(0, i - 3), i).some(y => y === 'non' || y === 'mai')))) return { tipo: 'negazione' };
+  if (famiglia === 'piu') {
+    // «ho fatto trenta rocche, stampami le etichette»: prima il carico, le etichette si propongono dopo. Ma solo se il carico
+    // è detto PRIMA: «stampa le etichette delle rocche che ho fatto» chiede solo le etichette, e allora si domanda.
+    const soloCaricoEtichette = d.famiglie.length === 2 && d.famiglie.includes('carico') && d.famiglie.includes('etichette');
+    const caricoPrima = d.parole.length > 0 && !/^(etichett|stamp)/.test(d.parole[0]) && !/\bche (ho|abbiamo|ha|hanno) (fatt[oaie]|caricat[oaie]|prodott[oaie])\b/.test(t);
+    if (soloCaricoEtichette && caricoPrima) { famiglia = 'carico'; scelta = true; }
+    else famiglia = d.famiglie[0];                                            // gli altri casi li chiede valuta(): «Cosa vuoi fare?»
+  }
+  // «carico trenta rocche… e stampa le etichette»: il carico è detto prima, quindi prima il carico (le etichette si propongono dopo).
+  // «stampa le etichette del carico» resta una richiesta di sole etichette.
+  const doveCarico = w.findIndex(x => /^(carico|carica|caricami|caricare|aggiungo)$/.test(x)), doveEtichette = w.findIndex(x => /^(etichett[ae]|stamp[a-z]*)$/.test(x));
+  if (famiglia === 'etichette' && doveCarico >= 0 && doveEtichette > doveCarico) { famiglia = 'carico'; scelta = true; }
+  // «ho prodotto trenta rocche»: è un carico («prodotto» da solo invece è un nome)
+  if (!famiglia && /\b(ho|abbiamo) prodott[oaie]\b/.test(t)) famiglia = 'carico';
+  if (!famiglia) {
+    if (modo) return { tipo: 'proposta', proposta: conScelta(daFuori({ op: modo, quantita }, testo), { op: modo, opOk: true }) };
+    if (!pf.prodotti.length && !mp.length) return { tipo: 'non_capito' };
+    return { tipo: 'cosa_fare', materia: materia(testo, t, null, attivi, filati, pf, mp, L), frase: testo, quantita };
+  }
+  if (famiglia === 'arrivo') return { tipo: 'proposta', proposta: daFuori({ op: 'arrivo' }, testo), fornitori: fornitoriDetti(testo, filati) };
+  const m = materia(testo, t, famiglia, attivi, filati, pf, mp, L);
+  // «devo ordinare…», «bisogna ordinare…»: non è detto che l'abbia già fatto
+  if (famiglia === 'ordine' && /\bordinare\b/.test(t) && !/\b(ordinat[oaie])\b/.test(t))
+    return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'Lo hai già ordinato?',
+      voci: [{ op: 'ordine_filato', testo: 'Sì, l\'ho già ordinato', sotto: 'lo segno in arrivo' }, { op: 'niente', testo: 'No, non ancora', sotto: 'non registro niente' }] };
+  // «ho caricato la macchina con due box»: è filato preso per produrre, o merce messa in magazzino?
+  if (famiglia === 'carico' && m === 'filato' && /\b(macchina|macchine|telaio|telai|produzione|lavorazione)\b/.test(t))
+    return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'Li prendi per la macchina o li carichi in magazzino?',
+      voci: [{ op: 'prelievo_filato', testo: 'Li prendo per la macchina', sotto: 'escono dal magazzino' }, { op: 'carico_filato', testo: 'Li carico in magazzino', sotto: 'entrano in magazzino' }] };
+  const op = OP[famiglia](m);
+  const p = daFuori({ op, quantita }, testo);
+  return { tipo: 'proposta', proposta: scelta ? conScelta(p, { op, opOk: true }) : p };
+}

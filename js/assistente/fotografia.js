@@ -22,6 +22,7 @@ const sett = n => {
 };
 const rocche = n => `${n} ${n === 1 ? 'rocca' : 'rocche'}`;
 const perSett = r => (r >= 10 ? Math.round(r) : Math.round(r * 10) / 10);
+const perSettDetto = r => String(perSett(r)).replace('.', ',');           // nelle frasi per lui: «3,5», con la virgola
 const maiuscola = s => s.charAt(0).toUpperCase() + s.slice(1);
 const maiuscolaParole = s => String(s ?? '').toLowerCase().replace(/(^|[\s(\-'])([a-zà-ù])/g, (m, a, b) => a + b.toUpperCase());
 function elencoBreve(nomi, max = 3) {
@@ -82,8 +83,8 @@ export function cosaStaFinendo(stato, adesso = Date.now()) {
   const finiti = gruppi.filter(g => g.stato === 'finito').sort((a, b) => b.rotazione - a.rotazione);
   const quasi = gruppi.filter(g => g.stato === 'sta_finendo').sort((a, b) => a.settimaneStock - b.settimaneStock);
   const elenco = [
-    ...finiti.map(g => ({ titolo: g.nome, numero: '0', unita: 'rocche', tono: 'rosso', dettaglio: `finito · ne escono ${perSett(g.rotazione)} a settimana · ${notaFilato(g, q)}` })),
-    ...quasi.map(g => ({ titolo: g.nome, numero: String(g.stock), unita: 'rocche', tono: 'ambra', dettaglio: `bastano per ${sett(g.settimaneStock)} · ne escono ${perSett(g.rotazione)} a settimana · scaffale ${dove(g) || '—'}` })),
+    ...finiti.map(g => ({ titolo: g.nome, numero: '0', unita: 'rocche', tono: 'rosso', dettaglio: `finito · ne escono ${perSettDetto(g.rotazione)} a settimana · ${notaFilato(g, q)}` })),
+    ...quasi.map(g => ({ titolo: g.nome, numero: String(g.stock), unita: 'rocche', tono: 'ambra', dettaglio: `bastano per ${sett(g.settimaneStock)} · ne escono ${perSettDetto(g.rotazione)} a settimana · scaffale ${dove(g) || '—'}` })),
     ...q.filatoCorto.map(a => ({ titolo: `Filato ${nomeMP(a.mp)}`, numero: String(a.cartoniDisponibili), unita: 'box', tono: 'ambra',
       dettaglio: `basta per ${sett(a.settCopertura)}${(a.mp.quantitaOrdinata ?? 0) > 0 ? ' · già ordinato' : ' · da ordinare'}` })),
   ];
@@ -108,7 +109,7 @@ export function cosaProdurre(stato, adesso = Date.now()) {
   const nonSo = urgenti.filter(g => g.producibilita === null);
   const fermi = urgenti.filter(g => g.producibilita === 0);
   const riga = (g, tono) => ({ titolo: g.nome, numero: String(g.stock), unita: 'rocche', tono,
-    dettaglio: `${g.stock === 0 ? 'finito' : `bastano per ${sett(g.settimaneStock)}`} · ne escono ${perSett(g.rotazione)} a settimana · ${notaFilato(g, q)}` });
+    dettaglio: `${g.stock === 0 ? 'finito' : `bastano per ${sett(g.settimaneStock)}`} · ne escono ${perSettDetto(g.rotazione)} a settimana · ${notaFilato(g, q)}` });
   const elenco = [...siPuo.map(g => riga(g, 'verde')), ...nonSo.map(g => riga(g, 'ambra')), ...fermi.map(g => riga(g, 'rosso'))];
   let dire;
   if (!urgenti.length) dire = 'Adesso non c\'è niente di urgente da produrre.';
@@ -226,7 +227,7 @@ export function scheda(tipo, id, stato, adesso = Date.now()) {
     return { titolo: nomePF(p), numero: String(p.quantitaRocche ?? 0), unita: 'rocche',
       tono: g.stato === 'finito' ? 'rosso' : g.stato === 'sta_finendo' ? 'ambra' : 'grigio',
       dettaglio: [`partita ${partitaDetta(p.partita)}`, `scaffale ${p.ubicazione || '—'}`, altre > 0 ? `altre ${altre} in altri scaffali` : '',
-        g.rotazione ? `ne escono ${perSett(g.rotazione)} a settimana` : 'nessuna uscita nelle ultime 8 settimane'].filter(Boolean).join(' · ') };
+        g.rotazione ? `ne escono ${perSettDetto(g.rotazione)} a settimana` : 'nessuna uscita nelle ultime 8 settimane'].filter(Boolean).join(' · ') };
   }
   if (tipo === 'mp') {
     const m = stato.prodotti.find(x => x.id === id); if (!m) return null;
