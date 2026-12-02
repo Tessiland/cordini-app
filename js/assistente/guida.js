@@ -15,7 +15,7 @@ export const GUIDA = [
     testo: 'Dimmi il colore, il fornitore e quanti box prendi. Non ti lascio prendere più box di quelli che ci sono.',
     esempi: ['prendo due box di castagna Indorama'] },
   { ico: '🚚', titolo: 'È arrivata merce',
-    testo: 'Trovi l\'ordine in arrivo con le sue righe. Se manca qualcosa tocca la riga che non è arrivata; se di una riga è arrivato di meno, tocca «Ne sono arrivati meno». Per i filati ordinati a chili ti chiedo due cose: quanti chili sono arrivati (se sono tutti, tocca «Tutti») e in quanti box; restano scritti tutti e due, e se manca almeno un box il resto rimane in arrivo. Se carichi a mano un filato che è in un ordine in arrivo, prima ti chiedo se è quella merce. Se hai fatto tu un ordine, dimmelo e lo segno in arrivo.',
+    testo: 'Trovi l\'ordine in arrivo con le sue righe. Se manca qualcosa tocca la riga che non è arrivata; se di una riga è arrivato di meno, tocca «Ne sono arrivati meno». Per i filati ordinati a chili ti chiedo due cose: quanti chili sono arrivati (se sono tutti, tocca «Tutti»; puoi anche dirlo subito: «sono arrivati sessanta chili di cuoio») e in quanti box; restano scritti tutti e due, e se manca almeno un box il resto rimane in arrivo. Se carichi a mano un filato che è in un ordine in arrivo, prima ti chiedo se è quella merce. Se hai fatto tu un ordine, dimmelo e lo segno in arrivo.',
     esempi: ['è arrivato Indorama', 'ho ordinato tre box di nero Indorama, arrivano il 15 dicembre'] },
   { ico: '🏷️', titolo: 'Etichette',
     testo: 'Dopo ogni carico ti chiedo se stampare le etichette, una per rocca. Puoi anche chiederle da sole.',

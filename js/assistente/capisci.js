@@ -133,10 +133,11 @@ export function capisci(frase, stato, { modo = null } = {}) {
   let famiglia = d.operazione, scelta = false;
   // «è arrivato l'ordine di Indorama», «sono arrivati i box che avevo ordinato»: è merce arrivata, non un ordine nuovo.
   // Se invece l'ordine è detto prima dell'arrivo («ho ordinato tre box, arrivati…») non si capisce: si chiede.
-  // «consegnato» e «portato» valgono solo quando la merce la portano a lui («mi hanno portato…», «ci hanno consegnato…», «è stato consegnato…»):
-  // «ho consegnato l'ordine all'hub» è un'altra cosa
-  const portataQui = /\b(mi|ci) (ha|hanno) (consegnat|portat)|\b(e|sono) stat[oaie] (consegnat|portat)/.test(t);
-  const doveArrivo = w.findIndex(x => /^(arrivat[oaie]|giunt[oai]|ricevut[oaie]|venut[oaie])$/.test(x) || (portataQui && /^(consegnat[oaie]|portat[oaie])$/.test(x))), doveOrdine = w.findIndex(x => /^(ordinat[oaie]|ordinare|ordino|ordine)$/.test(x));
+  // «consegnato» e «portato» sono un arrivo quando la merce la portano a lui («hanno consegnato…», «mi hanno portato…», «il corriere ha
+  // portato…», «è stato consegnato…»). Detti di sé («ho consegnato l'ordine all'hub») no: e allora la sola parola «ordine» non fa un ordine nuovo.
+  const portatoDaMe = /\b(ho|abbiamo) (gia |appena )?(consegnat|portat)/.test(t);
+  const doveArrivo = w.findIndex(x => /^(arrivat[oaie]|giunt[oai]|ricevut[oaie]|venut[oaie])$/.test(x) || (!portatoDaMe && /^(consegnat[oaie]|portat[oaie])$/.test(x))), doveOrdine = w.findIndex(x => /^(ordinat[oaie]|ordinare|ordino|ordine)$/.test(x));
+  if (portatoDaMe && doveArrivo < 0 && d.operazione === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t)) return { tipo: 'non_capito' };
   if (doveArrivo >= 0 && doveOrdine >= 0) {
     if (doveArrivo > doveOrdine) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'È merce arrivata, o un ordine che hai fatto?', fornitori: fornitoriDetti(testo, filati),
       voci: [{ op: 'arrivo', testo: 'È arrivata merce', sotto: 'apro l\'ordine in arrivo' }, { op: 'ordine_filato', testo: 'Ho fatto un ordine', sotto: 'lo segno in arrivo' }] };
