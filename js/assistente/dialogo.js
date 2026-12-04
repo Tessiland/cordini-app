@@ -351,7 +351,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   //    che non riconosce ('nome'), una domanda a cui non sa rispondere ('domanda'). Propone e basta: quello che dice passa dagli
   //    stessi controlli di ogni altra proposta, e di suo non conferma e non registra niente. Se non c'è, non risponde o risponde
   //    male, si fa quello che si faceva senza (altrimenti).
-  async function conAI(testo, cosa, altrimenti, proposta = null) {
+  // conVerbo: la domanda aveva dentro anche un verbo di operazione («ho fatto trenta rocche…, dove le metto?»).
+  async function conAI(testo, cosa, altrimenti, proposta = null, conVerbo = false) {
     if (!ai || occupato || chiesteAI.has(testo)) return altrimenti();
     chiesteAI.add(testo);
     occupato = true;
@@ -367,7 +368,10 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       if (cosa !== 'domanda' || typeof r.dire !== 'string' || !r.dire) return altrimenti();
       nuova(); modo = null;
       const elenco = Array.isArray(r.elenco) ? r.elenco : [];
-      return scena({ tipo: 'elenco', dire: r.dire, sotto: `Non ho registrato niente: è solo una risposta.${elenco.length ? ' I numeri qui sotto sono quelli del magazzino.' : ''}`, elenco, pulsanti: [casaP()] });
+      // Se nella domanda c'era un'operazione, la frase dell'AI non si dice affatto (potrebbe suonare come «caricate»): a voce si dice
+      // che non è stato registrato niente, poi le schede lette dal programma.
+      const dire = conVerbo ? ['Non ho registrato niente: l\'ho presa per una domanda.', typeof r.lettura === 'string' ? r.lettura : ''].filter(Boolean).join(' ') : r.dire;
+      return scena({ tipo: 'elenco', dire, sotto: `Non ho registrato niente: è solo una risposta.${elenco.length ? ' I numeri qui sotto sono quelli del magazzino.' : ''}`, elenco, pulsanti: [casaP()] });
     }
     if (cosa === 'domanda') return altrimenti();                             // una domanda non diventa mai un'operazione
     const p = r.proposta ?? {}, pf = Array.isArray(p.candidatiPF) ? p.candidatiPF : [], mp = Array.isArray(p.candidatiMP) ? p.candidatiMP : [];
@@ -1008,7 +1012,10 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const detto = norm(testo);
     // (non i pulsanti che si scelgono solo col tocco; e se due pulsanti hanno lo stesso testo non se ne preme nessuno)
     const stessi = [...(corrente?.pulsanti ?? []), ...(corrente?.tasti ?? []), ...(corrente?.domande ?? [])].filter(b => !b.soloTocco && norm(b.testo) === detto);
-    if (detto && stessi.length === 1 && passi[stessi[0].id]) return passi[stessi[0].id]();
+    // …ma non il pulsante di CONFERMA quando la frase di prima non è stata capita («sì, confermo», «sì, annulla», «sì è arrivato
+    // tutto»): lì il Sì si tocca, come per il «sì» semplice. La frase prosegue, e più sotto trova la risposta giusta.
+    const confermaBloccata = !!attesa?.nonCapita && stessi.length === 1 && !!attesa.si && passi[stessi[0].id] === attesa.si;
+    if (detto && stessi.length === 1 && passi[stessi[0].id] && !confermaBloccata) return passi[stessi[0].id]();
     const c = capisci(testo, S(), { modo });
     const a = attesa;
     const consumata = f => { detti.push(testo); return f(); };            // una risposta: resta nello storico insieme alla frase
@@ -1026,7 +1033,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // Dopo una frase che non ho capito, un «sì» a voce non conferma: può voler dire «sì, è da cambiare», o lui può credere che la
         // frase sia stata applicata («trentacinque rocche, non trenta» → «sì»). Il Sì si tocca, guardando quello che c'è scritto.
         const nonCapita = (dire, sotto) => { a.nonCapita = true; return ripeti(dire, sotto); };
-        if (c.tipo === 'si' && a.nonCapita)
+        // (vale per ogni modo di dire sì: «sì», «sì, confermo», le parole del pulsante, «sì, sono trenta»)
+        if (a.nonCapita && (c.tipo === 'si' || confermaBloccata || siConLaQuantita(testo, a)))
           return ripeti('La frase di prima non l\'ho capita: non ho cambiato niente.', corrente.tipo === 'cartello' ? 'Se quello che vedi è giusto tocca SÌ sullo schermo, altrimenti tocca NO.' : 'Tocca una delle scelte sullo schermo.');
         if (c.tipo === 'si' || c.tipo === 'no') return c.tipo === 'si' ? a.si() : a.no();
         if (c.tipo === 'domanda' && c.quale === 'altro') return ripeti(toccaSiONo());          // «va bene?», «giusto?»: sta chiedendo a me, e la risposta è sullo schermo
@@ -1040,7 +1048,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         if (a.correggi) {
           const n = correzioneDetta(testo, a);
           if (Number.isInteger(n)) return consumata(() => a.correggi(n));
-          if (n === 'dubbio') return nonCapita('Non ho capito se è il numero da cambiare.', `Il numero è rimasto ${a.quanti}. Se è giusto tocca SÌ; per cambiarlo dimmi solo il numero, per esempio «sono cinquanta ${a.unita ?? 'rocche'}».`);
+          if (n === 'dubbio') return nonCapita('Non ho capito se è il numero da cambiare.', `Il numero è rimasto ${a.quanti}. Se è giusto tocca SÌ; per cambiarlo dimmi il numero con ${a.unita === 'box' ? 'i box' : a.unita === 'chili' ? 'i chili' : a.unita === 'etichette' ? 'le etichette' : 'le rocche'}, per esempio «cinquanta ${a.unita ?? 'rocche'}».`);
         } else if (leggiFrase(testo).numeri.length && !comando(c)) return nonCapita('Non ho capito.', toccaSiONo());
         // nomina un prodotto o un filato senza dire cosa farne («no, il limone»): davanti a un cartello è la stessa operazione
         // su un'altra cosa; dove l'operazione non c'è (un annullo, le etichette) resta tutto com'è
@@ -1054,7 +1062,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       if (a.tipo === 'arrivo') {
         // dopo una frase su questo arrivo che non ho capito, un «sì» a voce non conferma: lui può credere che la frase sia stata
         // applicata («sono arrivati 2-3 box di castagna» → «sì»). Le righe si guardano, e si conferma col pulsante.
-        if (c.tipo === 'si' && a.nonCapita) return ripeti('La frase di prima non l\'ho capita: le righe sono rimaste com\'erano.', 'Guardale qui sotto e tocca quelle da cambiare; quando sono giuste, tocca il pulsante verde.');
+        if (a.nonCapita && (c.tipo === 'si' || confermaBloccata)) return ripeti('La frase di prima non l\'ho capita: le righe sono rimaste com\'erano.', 'Guardale qui sotto e tocca quelle da cambiare; quando sono giuste, tocca il pulsante verde.');
         if (c.tipo === 'si') return a.si ? a.si() : ripeti('Non c\'è nessuna riga segnata come arrivata.', 'Tocca le righe che sono arrivate.');
         if (c.tipo === 'no') return ripeti('Va bene: tocca le righe per sistemarle.', 'Ogni tocco cambia una riga. Se non è arrivato niente, tocca «Non è arrivato niente».');
         const l = leggiArrivo(testo, a.righe, a.fornitore);
@@ -1095,7 +1103,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
             return ripeti('Questa merce è nell\'ordine qui sotto.', 'Per caricarla segna le righe che sono arrivate e conferma: così entra in magazzino una volta sola.');
           if (parlaDiQui) { a.nonCapita = true; return ripeti('Non ho capito quali righe.', 'Toccale qui sotto: ogni tocco cambia una riga. Se di una riga è arrivato di meno, tocca «Ne sono arrivati meno».'); }
           if (l.tipo === 'tutte' || c.tipo === 'domanda' || (c.tipo === 'proposta' && c.proposta.op === 'arrivo'))
-            return ripeti('Le righe sono come le hai lasciate.', a.si ? 'Se è giusto così di\' «sì» o tocca il pulsante verde; altrimenti tocca le righe da cambiare.' : 'Tocca le righe che sono arrivate.');
+            return ripeti('Le righe sono come le hai lasciate.', !a.si ? 'Tocca le righe che sono arrivate.' : a.nonCapita ? 'Se sono giuste tocca il pulsante verde; altrimenti tocca le righe da cambiare.'
+              : 'Se è giusto così di\' «sì» o tocca il pulsante verde; altrimenti tocca le righe da cambiare.');
         }
       }
       if (a.tipo === 'scegli') {
@@ -1121,8 +1130,13 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // Parla proprio della riga della domanda, ma non è un numero («il cuoio non è arrivato», «manca il cuoio», «il cuoio»): si torna
         // alla lista senza perdere le righe; con «non» o «manca» quella riga diventa «non arrivata».
         // (se invece un numero c'è, ma detto in un modo che non vale, si resta sulla domanda: «Dimmi solo il numero»)
-        if (a.soggetto && a.torna && norm(risposta) !== norm(testo) && !leggiFrase(risposta).numeri.length && !eNuova() && !['indietro', 'aiuto', 'annulla', 'domanda'].includes(c.tipo)) {
-          const nega = /\b(non|manca|mancano|niente|nessun[oa]?)\b/.test(norm(risposta)), r = a.soggetto;
+        // (dice che NON è arrivata solo una frase che lo dice: «non è arrivato», «manca», «niente», «nessuno»; «non lo so» no. E quella
+        // vale anche senza ripetere il nome della riga: la domanda è già su di lei.)
+        const nega = /\b(non (e|sono) (ancora )?arrivat[oaie]|non c e|non ci sono|manca|mancano|niente|nulla|nessun[oa]?)\b/.test(norm(risposta));
+        // («non c'è», «non ci sono» detti qui senza punto di domanda sono la risposta, non una domanda sul magazzino)
+        const eDomanda = c.tipo === 'domanda' && !(nega && c.quale === 'altro' && !/\?\s*$/.test(testo));
+        if (a.soggetto && a.torna && (norm(risposta) !== norm(testo) || nega) && !leggiFrase(risposta).numeri.length && !eNuova() && !['indietro', 'aiuto', 'annulla'].includes(c.tipo) && !eDomanda) {
+          const r = a.soggetto;
           if (nega) { r.arrivata = false; r.box = null; r.chili = null; }
           a.torna();
           if (!nega) { attesa.nonCapita = true; return ripeti('Non ho capito quanti: le righe sono rimaste com\'erano.', 'Toccale qui sotto per sistemarle.'); }
@@ -1152,7 +1166,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       case 'indietro':  return inizio();
       case 'annulla':   return chiediAnnulla();
       case 'aiuto':     return guida();
-      case 'domanda':   return c.quale === 'altro' ? conAI(testo, 'domanda', () => rispondi(c)) : rispondi(c);
+      case 'domanda':   return c.quale === 'altro' ? conAI(testo, 'domanda', () => rispondi(c), null, c.conVerbo) : rispondi(c);
       case 'negazione': {
         if (a && c.senzaVerbo) return ripeti('Non ho capito.', 'Riprova con altre parole, oppure tocca una delle scelte.');
         nuova(); modo = null;

@@ -157,11 +157,9 @@ export function creaSchermata({ dialogo, adesso = () => Date.now(), attesaVisibi
   // ── Mostrare una scena
   function mostra(sc) {
     if (!sc) return;
-    const prima = scena, cambiata = !scena || scena.dire !== sc.dire || scena.tipo !== sc.tipo;
+    const cambiata = !scena || scena.dire !== sc.dire || scena.tipo !== sc.tipo;
     scena = sc; tasti = ''; posto = { l1: '', l2: '', n: '' };
-    // (non dentro la lista di un arrivo: lì ogni tocco cambia la frase in alto ma i pulsanti restano al loro posto, e il tocco sulla
-    // riga dopo, fatto subito, non deve perdersi)
-    if (cambiata && !(sc.tipo === 'arrivo' && prima?.tipo === 'arrivo')) fermiFino = adesso() + PAUSA_TOCCHI;
+    if (cambiata) fermiFino = adesso() + PAUSA_TOCCHI;
     $('bot').classList.toggle('errore', sc.tono === 'errore');
     $('avatar').textContent = sc.tono === 'errore' ? '⚠️' : '🤖';
     fumetto.innerHTML = htmlFumetto(sc);
@@ -199,7 +197,10 @@ export function creaSchermata({ dialogo, adesso = () => Date.now(), attesaVisibi
   // ── Tocchi
   pagina.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
-    if (b.dataset.id !== undefined) return adesso() < fermiFino ? undefined : fai(() => dialogo.tocca(Number(b.dataset.id)));
+    // (la pausa non vale per i tocchi sulle righe di un arrivo: ogni tocco cambia la frase in alto ma le righe restano al loro posto,
+    // e il tocco sulla riga dopo, fatto subito, non deve perdersi. Vale invece per i pulsanti sotto, che cambiano posto.)
+    const suUnaRiga = b.classList?.contains?.('stato') === true;
+    if (b.dataset.id !== undefined) return !suUnaRiga && adesso() < fermiFino ? undefined : fai(() => dialogo.tocca(Number(b.dataset.id)));
     if (b.dataset.tasto !== undefined) return tasto(b.dataset.tasto);
     if (b.dataset.lettera1) { posto.l1 = b.dataset.lettera1; if (!LETTERE2[posto.l1].includes(posto.l2)) posto.l2 = ''; return scriviNumero(); }
     if (b.dataset.lettera2) { posto.l2 = b.dataset.lettera2; return scriviNumero(); }

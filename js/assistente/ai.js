@@ -43,20 +43,42 @@ export function quadroPerAI(stato, adesso = Date.now()) {
 //  · niente frasi che dicono di aver fatto qualcosa («ho registrato», «fatto», «caricato»): l'AI non registra niente, e detto dalla
 //    schermata sembrerebbe vero.
 const NON_NUMERI = new Set(['uno']);                                          // «uno» è quasi sempre un articolo o un pronome
-const haNumeri = testo => /\d/.test(testo) || norm(testo).split(' ').some(x => !NON_NUMERI.has(x) && numero(x) !== null);
-const DICE_FATTO = /\b(fatto|fatta|registrat[oaie]|segnat[oaie]|salvat[oaie]|annullat[oaie]|stampat[oaie]|aggiunt[oaie]|tolt[oaie])\b|\b(ho|abbiamo|e stato|e stata|sono stat[ie]) (gia |appena |ora |adesso )?(caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt)/;
-// le prime tre schede lette dal programma; quelle con lo stesso titolo (due scaffali dello stesso prodotto) insieme
-function leggiSchede(elenco) {
-  const gruppi = new Map();
-  for (const e of elenco.slice(0, 3)) gruppi.set(e.titolo, [...(gruppi.get(e.titolo) ?? []), `${e.numero} ${e.unita}`]);
-  return [...gruppi].map(([titolo, numeri]) => `${titolo}: ${numeri.join(' e ')}.`).join(' ');
+// (anche le quantità dette senza numero: «un paio», «una dozzina», «mezza scatola», «il doppio»)
+const QUANTITA_A_PAROLE = /\b(paio|coppia|dozzin[ae]|decin[ae]|ventin[ae]|trentin[ae]|quarantin[ae]|cinquantin[ae]|centinai[oa]|migliai[oa]|mezz[oaie]|meta|doppi[oa]|tripl[oa]|terzo|quarto)\b/;
+const haNumeri = testo => /\d/.test(testo) || QUANTITA_A_PAROLE.test(norm(testo)) || norm(testo).split(' ').some(x => !NON_NUMERI.has(x) && numero(x) !== null);
+const DICE_FATTO = /\b(fatto|fatta|registrat[oaie]|segnat[oaie]|salvat[oaie]|annullat[oaie]|stampat[oaie]|aggiunt[oaie]|tolt[oaie]|eseguit[oaie]|completat[oaie]|effettuat[oaie]|aggiornat[oaie]|inserit[oaie]|confermat[oaie]|a posto)\b|\b(ho|abbiamo|e stato|e stata|sono stat[ie]) (gia |appena |ora |adesso )?(caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt)/;
+// Anche i participi da soli («rocche caricate», «prelievo effettuato») suonano come un «fatto». Detti di LUI invece vanno bene («ieri hai
+// caricato il beige»): quelli si tolgono prima di guardare.
+const DI_LUI = /\b(hai|avete|ha|hanno) (gia |appena |poi )?(caricat|prelevat|pres|ordinat|fatt|stampat|mess|segnat|registrat)[oaie]\b/g;
+const PARTICIPI = /\b(caricat[oaie]|prelevat[oaie]|ordinat[oaie]|scaricat[oaie])\b/;
+const diceFatto = frase => { const t = norm(frase).replace(DI_LUI, ' '); return DICE_FATTO.test(t) || PARTICIPI.test(t); };
+
+// Le prime tre cose citate, lette dal programma. Per le rocche si legge il TOTALE del prodotto (tutte le sue righe), non la riga
+// citata: l'AI può citare uno scaffale solo, e «60 rocche» detto del prodotto sarebbe falso quando in tutto sono 210.
+function leggiSchede(sigle, quadro, stato, adesso) {
+  const letti = new Map();
+  for (const s of sigle) {
+    if (letti.size >= 3) break;
+    const x = quadro.daSigla.get(s);
+    if (x.tipo === 'pf') {
+      const p = (stato.prodottiFiniti ?? []).find(r => r.id === x.id && !r.eliminato);
+      if (!p) continue;
+      const righe = stato.prodottiFiniti.filter(r => !r.eliminato && r.nome === p.nome && r.colore === p.colore), totale = righe.reduce((n, r) => n + (r.quantitaRocche ?? 0), 0);
+      const dove = righe.filter(r => (r.quantitaRocche ?? 0) > 0).length;
+      letti.set(`pf ${p.nome}||${p.colore}`, `${scheda('pf', p.id, stato, adesso).titolo}: ${totale === 1 ? '1 rocca' : `${totale} rocche`}${dove > 1 ? ` in ${dove} scaffali` : ''}.`);
+    } else {
+      const e = scheda(x.tipo, x.id, stato, adesso);
+      if (e) letti.set(`${x.tipo} ${x.id}`, `${e.titolo}: ${e.numero} ${e.unita}.`);
+    }
+  }
+  return [...letti.values()].join(' ');
 }
 
 /**
  * Dalla risposta del server a qualcosa che il dialogo può usare.
  *  { tipo:'operazione', proposta:{ op, candidatiPF, candidatiMP, quantita } }   → va passata a daFuori() e ai controlli
- *  { tipo:'risposta', dire, elenco, taciuta }   → dire: la frase dell'AI (se si può dire) più la lettura delle prime schede, fatta dal
- *     programma; taciuta: la frase dell'AI non si è potuta dire, restano le schede
+ *  { tipo:'risposta', dire, lettura, elenco, taciuta }   → dire: la frase dell'AI (se si può dire) più la lettura delle prime cose citate,
+ *     fatta dal programma (lettura); taciuta: la frase dell'AI non si è potuta dire, restano le schede
  *  { tipo:'niente', motivo }
  */
 export function leggiEsito(esito, quadro, stato, adesso = Date.now()) {
@@ -80,11 +102,12 @@ export function leggiEsito(esito, quadro, stato, adesso = Date.now()) {
     if (!frase || frase.length > MASSIMO.risposta) return niente('risposta');
     const sigle = lista(esito.schede).filter(cosa).slice(0, MASSIMO.schede);
     const elenco = sigle.map(s => scheda(cosa(s).tipo, cosa(s).id, stato, adesso)).filter(Boolean);
-    const siPuoDire = !haNumeri(frase) && !DICE_FATTO.test(norm(frase));
+    const siPuoDire = !haNumeri(frase) && !diceFatto(frase);
     if (!siPuoDire && !elenco.length) return niente(haNumeri(frase) ? 'numeri' : 'fatto');
     // i numeri li legge il programma dalle schede (le prime tre): sono quelli del magazzino
-    const dire = [siPuoDire ? frase : 'Ecco cosa c\'è nel programma.', leggiSchede(elenco)].filter(Boolean).join(' ');
-    return { tipo: 'risposta', dire, elenco, taciuta: !siPuoDire };
+    const lettura = leggiSchede(sigle, quadro, stato, adesso);
+    const dire = [siPuoDire ? frase : 'Ecco cosa c\'è nel programma.', lettura].filter(Boolean).join(' ');
+    return { tipo: 'risposta', dire, lettura, elenco, taciuta: !siPuoDire };
   }
 
   return niente(esito.tipo === 'non_capito' ? 'non_capito' : 'forma');

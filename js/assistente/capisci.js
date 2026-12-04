@@ -36,7 +36,11 @@ const INDIETRO = /^(torna indietro|indietro|torna all inizio|torna a casa|ricomi
 // Parole che, dentro un comando, dicono che la cosa non è fatta adesso o è stata disfatta («prendo due box domani», «…e li ho rimessi»,
 // «…ma le ho buttate»): con una di queste non si va al cartello.
 // (È un elenco di parole che fermano, non di parole ammesse: non può essere completo. Chi ne trova un'altra la aggiunge qui, con la sua prova.)
-const CAMBIA_SENSO = /\b(domani|domattina|dopodomani|piu tardi|piu avanti|stasera|stanotte|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|prossim[oaie]|(tra|fra) (poco|un po|un attimo|un ora|un paio|qualche|[a-z0-9]+ (minuti|ore|giorni|settimane))|dopo (pranzo|cena|colazione)|rimess[oaie]|rimett[a-z]*|ridat[oaie]|riportat[oaie]|restituit[oaie]|res[oaie]|rimandat[oaie]|indietro|buttat[oaie]|scartat[oaie]|difettos[oaie]|rott[oaie])\b|\bdopo$/;
+// Due famiglie. DOPO: la cosa non è fatta adesso («domani», «più tardi», «lunedì»). DISFATTA: è stata fatta e poi tolta («rimessi», «resi»,
+// «buttate»). Per un ORDINE a un fornitore il tempo è normale («arrivano venerdì», «la settimana prossima»): lì vale solo la seconda.
+const DOPO = /\b(domani|domattina|dopodomani|piu tardi|piu avanti|stasera|stanotte|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|prossim[oaie]|(tra|fra) (poco|un po|un attimo|un ora|un paio|qualche|[a-z0-9]+ (minuti|ore|giorni|settimane))|dopo (pranzo|cena|colazione))\b|\bdopo$/;
+const DISFATTA = /\b(rimess[oaie]|rimett[a-z]*|ridat[oaie]|riportat[oaie]|restituit[oaie]|res[oaie]|rimandat[oaie]|indietro|buttat[oaie]|scartat[oaie]|difettos[oaie]|rott[oaie])\b/;
+const CAMBIA_SENSO = { test: (t, famiglia = null) => DISFATTA.test(t) || (famiglia !== 'ordine' && DOPO.test(t)) };
 const AIUTO = /\b(aiuto|aiutami|come funziona|come si usa|come si fa|cosa sai fare|cosa puoi fare|che cosa sai fare|istruzioni|guida|spiegami)\b/;
 
 // ── Domande. Le parole «forti» fanno una domanda anche se c'è un verbo («quanti box ho ordinato?»);
@@ -148,7 +152,9 @@ export function capisci(frase, stato, { modo = null } = {}) {
   // «ho spedito / mandato / preparato l'ordine dell'hub», «il corriere ha ritirato l'ordine», «l'ordine è partito»: è l'ordine di un cliente
   // che esce, non un ordine fatto a un fornitore. La sola parola «ordine» non fa un ordine nuovo.
   // («partito», non «partita»: la partita è un'altra cosa)
-  const ordineCheEsce = /\b(hub|cliente|clienti)\b/.test(t) || /\b((spedit|mandat|ritirat|preparat|pront)[oaie]|partit[oi])\b/.test(t);
+  // (se però nomina un fornitore e non l'hub o un cliente, «ho mandato l'ordine a Indorama» è un ordine fatto: non è lui che esce)
+  const versoFuori = /\b(hub|cliente|clienti)\b/.test(t);
+  const ordineCheEsce = versoFuori || (/\b((spedit|mandat|ritirat|preparat|pront)[oaie]|partit[oi])\b/.test(t) && !fornitoriDetti(testo, filati).length);
   if (ordineCheEsce && doveArrivo < 0 && d.operazione === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t)) return { tipo: 'non_capito', voluto: true };
   if (doveArrivo >= 0 && doveOrdine >= 0) {
     if (doveArrivo > doveOrdine) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'È merce arrivata, o un ordine che hai fatto?', fornitori: fornitoriDetti(testo, filati),
@@ -161,7 +167,7 @@ export function capisci(frase, stato, { modo = null } = {}) {
   const sbaglio = /\b(ho sbagliato|mi sono sbagliato|abbiamo sbagliato|per sbaglio|per errore|sbagliat[oaie])\b/.test(t);
   if (famiglia === 'arrivo' && /\bsbagliat[oaie]\b/.test(t)) return { tipo: 'negazione' };
   if (famiglia && famiglia !== 'arrivo' && (sbaglio || w.some((x, i) => verbi.has(x) && w.slice(Math.max(0, i - 3), i).some(y => y === 'non' || y === 'mai')))) return { tipo: 'negazione' };
-  if (famiglia && famiglia !== 'arrivo' && CAMBIA_SENSO.test(t)) return { tipo: 'negazione', dubbio: true };
+  if (famiglia && famiglia !== 'arrivo' && CAMBIA_SENSO.test(t, famiglia)) return { tipo: 'negazione', dubbio: true };
   if (famiglia === 'piu') {
     // «ho fatto trenta rocche, stampami le etichette»: prima il carico, le etichette si propongono dopo. Ma solo se il carico
     // è detto PRIMA: «stampa le etichette delle rocche che ho fatto» chiede solo le etichette, e allora si domanda.
