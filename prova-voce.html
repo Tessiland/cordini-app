@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Prova del microfono e della voce</title>
+<style>
+  :root{--sfondo:#F2F4F7;--carta:#fff;--testo:#0B1B2B;--tenue:#4A5A6A;--riga:#D3DAE2;--blu:#075985;--verde:#166534;--rosso:#B42318;--ambra:#B45309}
+  *{box-sizing:border-box} body{margin:0;background:var(--sfondo);color:var(--testo);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:18px;line-height:1.35}
+  main{max-width:560px;margin:0 auto;padding:1rem .8rem 3rem;display:flex;flex-direction:column;gap:.9rem}
+  h1{font-size:1.4rem;margin:.2rem 0} h2{font-size:1.05rem;margin:0 0 .5rem;color:var(--tenue);text-transform:uppercase;letter-spacing:.05em}
+  section{background:var(--carta);border:2px solid var(--riga);border-radius:16px;padding:.9rem 1rem}
+  button{font:inherit;font-weight:800;border:0;border-radius:14px;padding:.8rem 1rem;color:#fff;background:var(--blu);min-height:60px;width:100%;font-size:1.2rem}
+  button.piccolo{min-height:44px;width:auto;font-size:1rem;padding:.4rem .8rem;background:var(--carta);color:var(--blu);border:2px solid var(--riga)}
+  button.ascolto{background:var(--rosso)}
+  .sentito{font-size:1.4rem;font-weight:700;min-height:2.2rem;margin:.7rem 0 0}
+  .nota{color:var(--tenue);font-size:.95rem;margin:.5rem 0 0}
+  .ok{color:var(--verde);font-weight:700} .ko{color:var(--rosso);font-weight:700} .forse{color:var(--ambra);font-weight:700}
+  ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.4rem}
+  li{display:flex;align-items:center;gap:.6rem;border:2px solid var(--riga);border-radius:12px;padding:.4rem .6rem}
+  li span{flex:1;min-width:0;overflow-wrap:anywhere} li small{display:block;color:var(--tenue)}
+  textarea{width:100%;min-height:9rem;font:inherit;font-size:.9rem;border:2px solid var(--riga);border-radius:12px;padding:.6rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>Prova del microfono e della voce</h1>
+  <p class="nota" style="margin:0">Serve a capire come questo telefono sente e come parla. Non registra niente e non tocca nessun dato: tre prove, due minuti.</p>
+
+  <section>
+    <h2>1 · Il microfono</h2>
+    <button id="mic" type="button">🎤 Tocca e di' una frase</button>
+    <p class="nota">Per esempio: «ho fatto trenta rocche, partita dodici». Si ferma da solo.</p>
+    <div class="sentito" id="sentito"></div>
+    <p class="nota" id="esito-mic"></p>
+  </section>
+
+  <section>
+    <h2>2 · La voce</h2>
+    <button id="parla" type="button">🔊 Fammi sentire come parla</button>
+    <p class="nota" id="esito-voce"></p>
+    <ul id="voci"></ul>
+    <p class="nota">Se ci sono più voci, tocca «Senti» su ognuna e scegli la più naturale.</p>
+  </section>
+
+  <section>
+    <h2>3 · Il risultato, da copiare e mandare</h2>
+    <textarea id="rapporto" readonly></textarea>
+    <button id="copia" type="button" class="piccolo" style="margin-top:.5rem">Copia</button>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const FRASE = 'Buongiorno, cosa vuoi fare? Carico trenta rocche, partita dodici, scaffale A B tre. Confermi?';
+  const R = { browser: navigator.userAgent, microfono: '', sentito: [], erroriMicrofono: [], voceDopoIlMicrofono: 'non provato', voci: [], vocePreferita: '', voceProvata: 'non provato' };
+
+  // ── le stesse regole della schermata di Cordini per mettere in fila le voci italiane
+  const GRADI = [/natural/i, /google/i, /premium|enhanced|migliorat|siri/i, /federica|luca|paola|isabella|elsa|diego|cosimo/i, /alice/i];
+  const grado = v => { const i = GRADI.findIndex(r => r.test(v.name)); return i < 0 ? GRADI.length : i; };
+  const italiane = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter(v => /^it([-_]|$)/i.test(v.lang || '')).sort((a, b) => grado(a) - grado(b) || a.name.localeCompare(b.name));
+
+  function scrivi() {
+    $('rapporto').value = [
+      `Telefono e programma: ${R.browser}`,
+      `Microfono: ${R.microfono || 'non provato'}`,
+      `Frasi sentite: ${R.sentito.length ? R.sentito.map(s => `«${s}»`).join(' · ') : 'nessuna'}`,
+      `Errori del microfono: ${R.erroriMicrofono.join(', ') || 'nessuno'}`,
+      `Parla da solo dopo aver sentito: ${R.voceDopoIlMicrofono}`,
+      `Voce provata: ${R.voceProvata}`,
+      `Voci italiane (${R.voci.length}): ${R.voci.join(' | ') || 'nessuna'}`,
+      `Voce scelta: ${R.vocePreferita || 'nessuna'}`,
+    ].join('\n');
+  }
+
+  // ── la voce
+  let scelta = null;
+  function parla(testo, voce, dopo) {
+    if (!('speechSynthesis' in window)) { $('esito-voce').innerHTML = '<span class="ko">Questo programma non sa parlare.</span>'; R.voceProvata = 'non c\'è'; scrivi(); return; }
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(testo); u.lang = 'it-IT'; u.rate = 0.95;
+      if (voce) u.voice = voce;
+      u.onstart = () => dopo?.('partita');
+      u.onerror = e => dopo?.(`errore: ${e.error}`);
+      speechSynthesis.speak(u);
+    } catch (e) { dopo?.(`errore: ${e.message}`); }
+  }
+  function elencoVoci() {
+    const v = italiane();
+    R.voci = v.map(x => `${x.name} (${x.lang}${x.localService ? '' : ', in rete'})`);
+    if (!scelta || !v.includes(scelta)) scelta = v[0] || null;
+    R.vocePreferita = scelta ? scelta.name : '';
+    $('voci').innerHTML = '';
+    v.forEach(x => {
+      const li = document.createElement('li'), span = document.createElement('span'), b = document.createElement('button');
+      span.textContent = x.name; const s = document.createElement('small'); s.textContent = `${x.lang}${x === scelta ? ' · scelta' : ''}`; span.appendChild(s);
+      b.type = 'button'; b.className = 'piccolo'; b.textContent = 'Senti';
+      b.addEventListener('click', () => { scelta = x; R.vocePreferita = x.name; elencoVoci(); parla(FRASE, x, e => { R.voceProvata = `${x.name}: ${e}`; scrivi(); }); });
+      li.append(span, b); $('voci').appendChild(li);
+    });
+    $('esito-voce').innerHTML = v.length ? `<span class="ok">${v.length === 1 ? 'Una voce italiana' : `${v.length} voci italiane`}.</span>` : '<span class="forse">Nessuna voce italiana trovata (per ora).</span>';
+    scrivi();
+  }
+  $('parla').addEventListener('click', () => parla(FRASE, scelta, e => { R.voceProvata = `${scelta ? scelta.name : 'voce del telefono'}: ${e}`; scrivi(); }));
+  if ('speechSynthesis' in window) { speechSynthesis.addEventListener?.('voiceschanged', elencoVoci); setTimeout(elencoVoci, 600); }
+  elencoVoci();
+
+  // ── il microfono
+  const Riconosci = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let ascolto = null;
+  R.microfono = Riconosci ? 'c\'è (da provare)' : 'in questo programma non c\'è';
+  if (!Riconosci) $('esito-mic').innerHTML = '<span class="ko">In questo programma il riconoscimento della voce non c\'è.</span> Su Android prova con Chrome, su iPhone con Safari. Resta il microfono della tastiera.';
+  $('mic').addEventListener('click', () => {
+    if (!Riconosci) return;
+    if (ascolto) { try { ascolto.stop(); } catch {} return; }
+    try { speechSynthesis?.cancel(); } catch {}
+    let testo = '';
+    ascolto = new Riconosci(); ascolto.lang = 'it-IT'; ascolto.interimResults = true; ascolto.continuous = false;
+    ascolto.onresult = ev => { testo = Array.from(ev.results).map(x => x[0].transcript).join(' '); $('sentito').textContent = `«${testo}»`; };
+    ascolto.onerror = ev => { R.erroriMicrofono.push(ev.error); $('esito-mic').innerHTML = `<span class="ko">Errore: ${ev.error}.</span> ${ev.error === 'not-allowed' || ev.error === 'service-not-allowed' ? 'Manca il permesso del microfono.' : ''}`; scrivi(); };
+    ascolto.onend = () => {
+      ascolto = null; $('mic').classList.remove('ascolto'); $('mic').textContent = '🎤 Tocca e di\' una frase';
+      if (testo) {
+        R.microfono = 'funziona'; R.sentito.push(testo);
+        $('esito-mic').innerHTML = '<span class="ok">Sentito.</span> Adesso provo a ripeterlo a voce da solo, senza un altro tocco.';
+        // la prova che conta per la schermata: parlare subito dopo aver sentito, senza che lui tocchi di nuovo
+        R.voceDopoIlMicrofono = 'non è partita';
+        parla(`Ho sentito: ${testo}`, scelta, e => { R.voceDopoIlMicrofono = e === 'partita' ? 'sì' : e; scrivi(); });
+      } else if (!R.erroriMicrofono.length) $('esito-mic').innerHTML = '<span class="forse">Non ho sentito niente.</span> Riprova parlando subito dopo il tocco.';
+      scrivi();
+    };
+    try { ascolto.start(); $('mic').classList.add('ascolto'); $('mic').textContent = '⏹ Sto ascoltando… (tocca per fermare)'; $('sentito').textContent = ''; }
+    catch (e) { ascolto = null; R.erroriMicrofono.push(e.message); scrivi(); }
+  });
+
+  $('copia').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('rapporto').value); $('copia').textContent = 'Copiato'; }
+    catch { $('rapporto').select(); document.execCommand?.('copy'); $('copia').textContent = 'Copiato'; }
+  });
+  scrivi();
+})();
+</script>
+</body>
+</html>
