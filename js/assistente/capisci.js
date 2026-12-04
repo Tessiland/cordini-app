@@ -40,7 +40,13 @@ const INDIETRO = /^(torna indietro|indietro|torna all inizio|torna a casa|ricomi
 // «buttate»). Per un ORDINE a un fornitore il tempo è normale («arrivano venerdì», «la settimana prossima»): lì vale solo la seconda.
 const DOPO = /\b(domani|domattina|dopodomani|piu tardi|piu avanti|stasera|stanotte|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|prossim[oaie]|(tra|fra) (poco|un po|un attimo|un ora|un paio|qualche|[a-z0-9]+ (minuti|ore|giorni|settimane))|dopo (pranzo|cena|colazione))\b|\bdopo$/;
 const DISFATTA = /\b(rimess[oaie]|rimett[a-z]*|ridat[oaie]|riportat[oaie]|restituit[oaie]|res[oaie]|rimandat[oaie]|indietro|buttat[oaie]|scartat[oaie]|difettos[oaie]|rott[oaie])\b/;
-const CAMBIA_SENSO = { test: (t, famiglia = null) => DISFATTA.test(t) || (famiglia !== 'ordine' && DOPO.test(t)) };
+// Per un ordine il tempo che non ferma è quello della consegna («ho ordinato tre box, arrivano venerdì»): l'ordine dev'essere già fatto
+// («ordinato», senza «ordino / ordinare») e la parola di tempo deve venire dopo. «Domani ordino tre box», «li ordino lunedì» si fermano.
+const tempoDellaConsegna = t => /\bordinat[oaie]\b/.test(t) && !/\b(ordino|ordinare|ordiniamo|ordinero)\b/.test(t) && t.search(DOPO) > t.search(/\bordinat[oaie]\b/);
+const CAMBIA_SENSO = { test: (t, famiglia = null) => DISFATTA.test(t) || (DOPO.test(t) && !(famiglia === 'ordine' && tempoDellaConsegna(t))) };
+// Una domanda che ha dentro una cosa fatta anche senza un verbo che conosco («ho messo trenta rocche in a b sette, va bene?», «ne ho
+// preparate trenta», «sono pronte, dove le metto»): conta come una domanda con un'operazione dentro.
+const OPERAZIONE_SENZA_VERBO = /\b(ho|abbiamo|hai) (gia |appena |anche |poi )?[a-z]+(at|ut|it|ess|ost|att|ort)[oaie]\b|\b(pront|sistemat|preparat)[oaie]\b/;
 const AIUTO = /\b(aiuto|aiutami|come funziona|come si usa|come si fa|cosa sai fare|cosa puoi fare|che cosa sai fare|istruzioni|guida|spiegami)\b/;
 
 // ── Domande. Le parole «forti» fanno una domanda anche se c'è un verbo («quanti box ho ordinato?»);
@@ -130,7 +136,7 @@ export function capisci(frase, stato, { modo = null } = {}) {
   const comandoIntero = !!d.operazione && d.operazione !== 'arrivo' && (pf.prodotti.length > 0 || mp.length > 0) && quantita != null && primoVerbo >= 0 && primoVerbo < doveDomanda
     && !/\?\s*$/.test(testo) && L.numeri.some(n => n.ruolo === 'quantita' && n.conUnita);   // scritta col «?» resta una domanda; «ho fatto due conti» non è una quantità
   if (!comandoIntero && (/\?\s*$/.test(testo) || forte || (DOMANDA_DEBOLE.test(t) && !d.operazione))) {
-    const quale = qualeDomanda(t), conVerbo = !!d.operazione;
+    const quale = qualeDomanda(t), conVerbo = !!d.operazione || OPERAZIONE_SENZA_VERBO.test(t) || L.numeri.some(n => n.ruolo === 'quantita' && n.conUnita);
     const m = materia(testo, t, null, attivi, filati, pf, mp, L);
     const suPF = m !== 'filato' && pf.prodotti.length >= 1 && pf.prodotti.length <= 3 ? pf.prodotti : [];
     const suMP = m !== 'rocche' && mp.length >= 1 && mp.length <= 3 ? mp : [];
@@ -154,13 +160,18 @@ export function capisci(frase, stato, { modo = null } = {}) {
   // («partito», non «partita»: la partita è un'altra cosa)
   // (se però nomina un fornitore e non l'hub o un cliente, «ho mandato l'ordine a Indorama» è un ordine fatto: non è lui che esce)
   const versoFuori = /\b(hub|cliente|clienti)\b/.test(t);
-  const ordineCheEsce = versoFuori || (/\b((spedit|mandat|ritirat|preparat|pront)[oaie]|partit[oi])\b/.test(t) && !fornitoriDetti(testo, filati).length);
+  // («Indorama ha spedito l'ordine», «è pronto l'ordine di Giletti» sono invece un ordine che c'è già: non uno nuovo)
+  const mandatoDaLui = /\b(ho|abbiamo) (gia |appena )?(mandat|spedit)[oaie]\b/.test(t) && fornitoriDetti(testo, filati).length > 0;
+  const ordineCheEsce = versoFuori || (/\b((spedit|mandat|ritirat|preparat|pront)[oaie]|partit[oi])\b/.test(t) && !mandatoDaLui);
   if (ordineCheEsce && doveArrivo < 0 && d.operazione === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t)) return { tipo: 'non_capito', voluto: true };
   if (doveArrivo >= 0 && doveOrdine >= 0) {
     if (doveArrivo > doveOrdine) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'È merce arrivata, o un ordine che hai fatto?', fornitori: fornitoriDetti(testo, filati),
       voci: [{ op: 'arrivo', testo: 'È arrivata merce', sotto: 'apro l\'ordine in arrivo' }, { op: 'ordine_filato', testo: 'Ho fatto un ordine', sotto: 'lo segno in arrivo' }] };
     famiglia = 'arrivo';
   }
+  // La sola parola «ordine» non fa un ordine nuovo («due box di limone per l'ordine»): serve «ordinato / ordino / ordinare», oppure
+  // «ho fatto / mandato / spedito un ordine». Senza, vale il pulsante grande se è premuto; altrimenti si chiede cosa fare.
+  if (famiglia === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t) && !/\b(fatt|mandat|spedit)[oa] (un |l |il )?ordine\b/.test(t)) famiglia = null;
   // «non ho preso…», «non ho caricato…», «ho sbagliato a caricare…»: non si registra niente
   // (gli arrivi al negativo li legge il dialogo, riga per riga)
   // («mi hanno portato l'ordine sbagliato», «ho caricato le rocche sbagliate»: racconta un errore, non c'è niente da registrare)

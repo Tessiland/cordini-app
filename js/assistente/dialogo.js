@@ -92,6 +92,9 @@ const PAROLE_ARRIVO = new Set(['e', 'sono', 'arrivato', 'arrivata', 'arrivati', 
   'tutto', 'tutta', 'tutti', 'tutte', 'box', 'scatola', 'scatole', 'cartone', 'cartoni', 'chili', 'chilo', 'kg', 'chilogrammi']);
 // Le parole di tempo. Con più righe nominate valgono solo PRIMA della prima («oggi sono arrivate la nocciola e la castagna»): dopo, possono
 // dire quando arriva una riga che non è ancora arrivata («è arrivata la nocciola, la castagna oggi»).
+// alla domanda su una riga dell'arrivo: le sole parole di una risposta che dice «non è arrivata»
+const SOLO_NEGA = new Set(['non', 'e', 'sono', 'ancora', 'arrivato', 'arrivata', 'arrivati', 'arrivate', 'c', 'ci', 'manca', 'mancano', 'niente', 'nulla', 'nessuno', 'nessuna', 'nessun',
+  'il', 'la', 'lo', 'l', 'no', 'proprio', 'purtroppo', 'ora', 'adesso', 'per', 'del', 'della', 'di']);
 const TEMPO_ARRIVO = new Set(['oggi', 'adesso', 'ora', 'stamattina', 'stamani', 'ieri']);
 // Parole che vanno bene solo quando NON si nomina una riga («è arrivato tutto col corriere», «è arrivato il bancale di Indorama»).
 // Accanto al nome di una riga possono dire che non è arrivata («la castagna è col corriere», «la consegna della castagna è oggi») o una
@@ -365,13 +368,17 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     if (r.tipo === 'risposta') {
       // Il testo dell'AI si usa solo per rispondere a una DOMANDA. Se lui non ha fatto una domanda (una frase non capita, un nome non
       // riconosciuto) una frase dell'AI potrebbe sembrare un «Fatto»: lì non si mostra mai.
-      if (cosa !== 'domanda' || typeof r.dire !== 'string' || !r.dire) return altrimenti();
+      if (cosa !== 'domanda') return altrimenti();
+      // LA VOCE NON LEGGE MAI IL TESTO DELL'AI (dodicesima passata: tre passate di fila una sua frase è riuscita a sembrare un «fatto»).
+      // A voce va solo testo del programma: cosa ha trovato, coi numeri letti dalle schede. La frase dell'AI, se passa i controlli di
+      // ai.js, resta scritta in piccolo sotto; se nella domanda c'era un'operazione («ho messo trenta rocche…, va bene?») nemmeno quella.
+      const elenco = Array.isArray(r.elenco) ? r.elenco : [], lettura = typeof r.lettura === 'string' ? r.lettura : '';
+      const scritta = !conVerbo && typeof r.frase === 'string' && r.frase ? `L'assistente dice: «${r.frase}»` : '';
+      if (!elenco.length && !scritta) return altrimenti();
       nuova(); modo = null;
-      const elenco = Array.isArray(r.elenco) ? r.elenco : [];
-      // Se nella domanda c'era un'operazione, la frase dell'AI non si dice affatto (potrebbe suonare come «caricate»): a voce si dice
-      // che non è stato registrato niente, poi le schede lette dal programma.
-      const dire = conVerbo ? ['Non ho registrato niente: l\'ho presa per una domanda.', typeof r.lettura === 'string' ? r.lettura : ''].filter(Boolean).join(' ') : r.dire;
-      return scena({ tipo: 'elenco', dire, sotto: `Non ho registrato niente: è solo una risposta.${elenco.length ? ' I numeri qui sotto sono quelli del magazzino.' : ''}`, elenco, pulsanti: [casaP()] });
+      const dire = conVerbo ? ['Non ho registrato niente: l\'ho presa per una domanda.', lettura].filter(Boolean).join(' ')
+        : elenco.length ? ['Ecco cosa ho trovato.', lettura].filter(Boolean).join(' ') : 'Nel programma non ho trovato niente su questo.';
+      return scena({ tipo: 'elenco', dire, sotto: [scritta, 'Non ho registrato niente: è solo una risposta.'].filter(Boolean).join(' · '), elenco, pulsanti: [casaP()] });
     }
     if (cosa === 'domanda') return altrimenti();                             // una domanda non diventa mai un'operazione
     const p = r.proposta ?? {}, pf = Array.isArray(p.candidatiPF) ? p.candidatiPF : [], mp = Array.isArray(p.candidatiMP) ? p.candidatiMP : [];
@@ -1132,9 +1139,14 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // (se invece un numero c'è, ma detto in un modo che non vale, si resta sulla domanda: «Dimmi solo il numero»)
         // (dice che NON è arrivata solo una frase che lo dice: «non è arrivato», «manca», «niente», «nessuno»; «non lo so» no. E quella
         // vale anche senza ripetere il nome della riga: la domanda è già su di lei.)
-        const nega = /\b(non (e|sono) (ancora )?arrivat[oaie]|non c e|non ci sono|manca|mancano|niente|nulla|nessun[oa]?)\b/.test(norm(risposta));
+        // …e solo se la frase è fatta TUTTA di parole così: «sono arrivati tutti, non manca niente», «nessun problema», «non sono arrivati
+        // tutti» hanno una parola negativa dentro ma dicono un'altra cosa.
+        const nega = /\b(non (e|sono) (ancora )?arrivat[oaie]|non c e|non ci sono|manca|mancano|niente|nulla|nessun[oa]?)\b/.test(norm(risposta))
+          && norm(risposta).split(' ').filter(Boolean).every(x => SOLO_NEGA.has(x))
+          && !/\bnon manca(no)? (niente|nulla)\b/.test(norm(risposta));           // «non manca niente» vuol dire che c'è tutto
         // («non c'è», «non ci sono» detti qui senza punto di domanda sono la risposta, non una domanda sul magazzino)
-        const eDomanda = c.tipo === 'domanda' && !(nega && c.quale === 'altro' && !/\?\s*$/.test(testo));
+        // (anche col nome della riga: «il cuoio non c'è», che da solo il programma prenderebbe per «quanto cuoio c'è?»)
+        const eDomanda = c.tipo === 'domanda' && !(nega && ['altro', 'scheda'].includes(c.quale) && !/\?\s*$/.test(testo));
         if (a.soggetto && a.torna && (norm(risposta) !== norm(testo) || nega) && !leggiFrase(risposta).numeri.length && !eNuova() && !['indietro', 'aiuto', 'annulla'].includes(c.tipo) && !eDomanda) {
           const r = a.soggetto;
           if (nega) { r.arrivata = false; r.box = null; r.chili = null; }
