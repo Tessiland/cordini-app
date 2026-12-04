@@ -28,6 +28,7 @@ header{display:flex;align-items:center;gap:.8rem;padding:.6rem 1.5rem;background
 .data{margin-left:auto;color:var(--tenue);font-size:1rem}
 .piccolo{border:2px solid var(--riga);background:var(--carta);border-radius:12px;padding:.5rem .9rem;font-size:1rem;font-weight:600;
          color:var(--testo);text-decoration:none;white-space:nowrap}
+.corto{display:none}
 .striscia{text-align:center;font-size:.95rem;font-weight:700;padding:.3rem .8rem;letter-spacing:.02em}
 .striscia.prova{background:var(--ambra-chiaro);color:#7A3E06}
 .striscia.guasto{background:var(--rosso-chiaro);color:#7A1A12}
@@ -151,6 +152,52 @@ footer{background:var(--carta);border-top:2px solid var(--riga);padding:.7rem 1.
   header{flex-wrap:wrap;gap:.5rem} .bot{flex-wrap:wrap} .fumetto{flex:1;font-size:1.3rem} .indietro{margin-left:0;width:100%}
   .quanto{margin-left:0;width:100%} .data{display:none} .invia{display:none} .capito dd{font-size:1.35rem}
   .tastierino{grid-template-columns:repeat(3,1fr)}
+}
+
+/* ── Telefono (dal 04/12/2026 la schermata si usa dallo smartphone, a voce): tutto più compatto, i quattro pulsanti grandi
+      in vista senza scorrere, il microfono largo. Misurata a 360, 390 e 412 px di larghezza. */
+@media (max-width:560px){
+  .lungo{display:none} .corto{display:inline}
+  /* in alto: scritte corte, così sta tutto su una riga; se un telefono è più stretto del previsto va a capo, mai fuori dallo schermo */
+  header{flex-wrap:wrap;gap:.3rem;padding:.4rem .6rem}
+  .marca{font-size:1.05rem;margin-right:auto} .marca span{display:none}
+  .piccolo{padding:.35rem .5rem;font-size:.85rem;border-radius:10px}
+  .striscia{font-size:.8rem;padding:.2rem .6rem}
+  main{padding:.7rem .7rem .4rem;gap:.7rem}
+  .bot{gap:.6rem}
+  .avatar{width:44px;height:44px;font-size:1.4rem}
+  .fumetto{font-size:1.15rem;padding:.6rem .8rem;min-height:44px;border-radius:6px 16px 16px 16px}
+  .fumetto small{font-size:.95rem}
+  .indietro{padding:.35rem .8rem;font-size:1rem}
+  .griglia{grid-template-columns:1fr 1fr;gap:.6rem}
+  .tasto{flex-direction:column;align-items:flex-start;gap:.3rem;min-height:0;padding:.7rem .8rem;border-left-width:8px;border-radius:16px}
+  .tasto .ico{font-size:2rem} .tasto b{font-size:1.15rem} .tasto i{font-size:.85rem;margin-top:.1rem}
+  .domande{margin-top:.5rem;gap:.4rem;font-size:.95rem} .domande button,.esempio{padding:.4rem .8rem;font-size:.95rem}
+  .scheda{padding:.8rem .9rem .9rem;border-radius:16px} .sentito{font-size:1.2rem}
+  .capito{gap:.25rem .9rem} .capito dt{font-size:.95rem} .capito dd{font-size:1.25rem} .capito dd.piccola{font-size:1.05rem}
+  .conferma{gap:.8rem} .quanto{min-width:0;padding:.6rem 1rem} .quanto b{font-size:3.2rem} .quanto span{font-size:1.2rem}
+  .op{font-size:1.2rem}
+  .scelte{grid-template-columns:1fr;gap:.6rem;margin-top:.7rem}
+  .scelte.fitte{grid-template-columns:1fr 1fr;gap:.5rem}
+  .grande{min-height:64px;font-size:1.35rem;border-radius:14px;padding:.5rem .8rem} .grande small{font-size:.9rem}
+  .grande.tenue{font-size:1.05rem;min-height:52px}
+  .scelte.fitte .grande{min-height:56px;font-size:1.1rem}
+  .tastierino button{height:60px;font-size:1.6rem} .numero{font-size:2.6rem;min-height:3.2rem;min-width:140px}
+  .due-colonne{gap:1rem} .lettere button{width:48px;height:48px;font-size:1.3rem}
+  .righe li{font-size:1.15rem;gap:.5rem;padding:.6rem .7rem} .righe button{min-width:0;flex:1 1 40%;font-size:1rem;padding:.5rem .6rem}
+  /* il cartello: il Sì e il No stanno nello schermo senza scorrere (fianco a fianco, sotto quello che ha capito) */
+  #pagina[data-tipo="cartello"] .scheda h2{display:none}
+  #pagina[data-tipo="cartello"] .indietro{display:none}        /* per uscire c'è già il NO */
+  #pagina[data-tipo="cartello"] .quanto{display:flex;align-items:baseline;justify-content:center;gap:.5rem;flex-wrap:wrap;padding:.5rem .8rem}
+  #pagina[data-tipo="cartello"] .quanto b{font-size:2.6rem} #pagina[data-tipo="cartello"] .quanto i{flex-basis:100%;margin-top:0;font-size:1rem}
+  #pagina[data-tipo="cartello"] .scelte{grid-template-columns:1fr 1fr}
+  #pagina[data-tipo="cartello"] .grande{font-size:1.1rem;min-height:68px}
+  .elenco li{gap:.7rem;padding:.6rem .8rem;border-left-width:8px} .elenco b{font-size:1.15rem} .elenco i{font-size:.95rem} .elenco .n{font-size:1.6rem}
+  .guida h3{font-size:1.15rem} .guida p{font-size:1rem}
+  footer{padding:.5rem .7rem calc(.5rem + env(safe-area-inset-bottom))}
+  .parla{gap:.5rem} #mic{width:76px;min-height:60px;border-radius:16px;font-size:2rem}
+  #testo{font-size:1.1rem;padding:.7rem .8rem;border-radius:16px;border-width:2px}
+  #ultima{font-size:.95rem;gap:.5rem;min-height:2.2rem} #ultima button{padding:.35rem .8rem;font-size:1rem}
 }
 
 /* ================================================================

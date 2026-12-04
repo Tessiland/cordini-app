@@ -33,11 +33,15 @@ export function siONo(frase) {
 const ANNULLA_ULTIMA = /\b(annulla|annullare|annullo|annullami|cancella|togli)\b.*\b(ultim[ao]|di prima|precedente)\b/;
 const ANNULLA = /\b(annulla|annullare|annullalo|annullala|annullo|ho sbagliato|mi sono sbagliato|abbiamo sbagliato)\b/;
 const INDIETRO = /^(torna indietro|indietro|torna all inizio|torna a casa|ricomincia|ricominciamo|da capo)$/;
+// Parole che, dentro un comando, dicono che la cosa non è fatta adesso o è stata disfatta («prendo due box domani», «…e li ho rimessi»,
+// «…ma le ho buttate»): con una di queste non si va al cartello.
+// (È un elenco di parole che fermano, non di parole ammesse: non può essere completo. Chi ne trova un'altra la aggiunge qui, con la sua prova.)
+const CAMBIA_SENSO = /\b(domani|domattina|dopodomani|piu tardi|piu avanti|stasera|stanotte|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|prossim[oaie]|(tra|fra) (poco|un po|un attimo|un ora|un paio|qualche|[a-z0-9]+ (minuti|ore|giorni|settimane))|dopo (pranzo|cena|colazione)|rimess[oaie]|rimett[a-z]*|ridat[oaie]|riportat[oaie]|restituit[oaie]|res[oaie]|rimandat[oaie]|indietro|buttat[oaie]|scartat[oaie]|difettos[oaie]|rott[oaie])\b|\bdopo$/;
 const AIUTO = /\b(aiuto|aiutami|come funziona|come si usa|come si fa|cosa sai fare|cosa puoi fare|che cosa sai fare|istruzioni|guida|spiegami)\b/;
 
 // ── Domande. Le parole «forti» fanno una domanda anche se c'è un verbo («quanti box ho ordinato?»);
 //    le altre («c'è», «ci sono», «abbiamo») solo se nella frase non c'è un'operazione.
-const DOMANDA_FORTE = /\b(cosa|quale|quali|quanto|quanta|quanti|quante|quando|dove|dov|dimmi|mi dici|mi sai dire|sai dirmi|fammi vedere|mostrami)\b/;
+const DOMANDA_FORTE = /\b(cosa|chi|quale|quali|quanto|quanta|quanti|quante|quando|dove|dov|perche|come mai|dimmi|mi dici|mi sai dire|sai dirmi|fammi vedere|mostrami)\b/;
 const DOMANDA_DEBOLE = /\b(c e|ci sono|ce n e|ce ne sono|abbiamo|ho ancora|e rimasto|sono rimaste|sono rimasti|rimane|rimangono)\b/;
 function qualeDomanda(t) {
   if (/\b(finendo|finisce|finiscono|finire|finit[oaie]|manca|mancano|scarseggia\w*|esaurit\w*|sotto scorta|ordinare|riordinare)\b/.test(t)) return 'finendo';
@@ -89,12 +93,14 @@ const OP = {
  * Ritorna uno di:
  *  { tipo:'vuota' } | { tipo:'si' } | { tipo:'no' } | { tipo:'aiuto' } | { tipo:'indietro' }
  *  { tipo:'annulla', esplicito }   → esplicito: ha detto «l'ultima», «quello di prima»
- *  { tipo:'negazione' }            → «non ho preso…»: non è un comando
+ *  { tipo:'negazione', dubbio?, senzaVerbo? }   → «non ho preso…»: non è un comando (dubbio: «…domani», «…e li ho rimessi»;
+ *     senzaVerbo: la frase non ha un verbo che conosco, quindi davanti a una domanda aperta non è un comando che fa uscire)
  *  { tipo:'domanda', quale:'finendo'|'produrre'|'arrivare'|'scheda'|'altro', pf:[prodotti], mp:[filati], conVerbo }
  *  { tipo:'proposta', proposta, fornitori? }      → va passata a valuta()
- *  { tipo:'cosa_fare', materia, frase, quantita, domanda?, voci?, fornitori? }  → non è chiaro cosa farne: si chiede
+ *  { tipo:'cosa_fare', materia, frase, quantita, domanda?, voci?, fornitori?, arrivo? }  → non è chiaro cosa farne: si chiede
+ *     (arrivo: la frase ha un verbo d'arrivo, «ho ricevuto…», «mi hanno portato…»: tra le scelte ci va «È arrivata merce»)
  *     (voci: [{ op, testo, sotto }] quando le risposte possibili sono già note)
- *  { tipo:'non_capito' }
+ *  { tipo:'non_capito', voluto? }  → voluto: la frase è stata riconosciuta e lasciata stare apposta (non va fatta interpretare ad altri)
  */
 export function capisci(frase, stato, { modo = null } = {}) {
   const testo = String(frase ?? '').trim(), t = norm(testo);
@@ -135,9 +141,15 @@ export function capisci(frase, stato, { modo = null } = {}) {
   // Se invece l'ordine è detto prima dell'arrivo («ho ordinato tre box, arrivati…») non si capisce: si chiede.
   // «consegnato» e «portato» sono un arrivo quando la merce la portano a lui («hanno consegnato…», «mi hanno portato…», «il corriere ha
   // portato…», «è stato consegnato…»). Detti di sé («ho consegnato l'ordine all'hub») no: e allora la sola parola «ordine» non fa un ordine nuovo.
-  const portatoDaMe = /\b(ho|abbiamo) (gia |appena )?(consegnat|portat)/.test(t);
+  // Lo stesso se la merce va fuori di qui («hanno consegnato l'ordine all'hub», «è stato consegnato al cliente»): è una consegna NOSTRA.
+  const portatoDaMe = /\b(ho|abbiamo) (gia |appena )?(consegnat|portat)/.test(t) || (/\b(hub|cliente|clienti)\b/.test(t) && /\b(consegnat|portat)[oaie]\b/.test(t));
   const doveArrivo = w.findIndex(x => /^(arrivat[oaie]|giunt[oai]|ricevut[oaie]|venut[oaie])$/.test(x) || (!portatoDaMe && /^(consegnat[oaie]|portat[oaie])$/.test(x))), doveOrdine = w.findIndex(x => /^(ordinat[oaie]|ordinare|ordino|ordine)$/.test(x));
-  if (portatoDaMe && doveArrivo < 0 && d.operazione === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t)) return { tipo: 'non_capito' };
+  if (portatoDaMe && doveArrivo < 0 && d.operazione === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t)) return { tipo: 'non_capito', voluto: true };
+  // «ho spedito / mandato / preparato l'ordine dell'hub», «il corriere ha ritirato l'ordine», «l'ordine è partito»: è l'ordine di un cliente
+  // che esce, non un ordine fatto a un fornitore. La sola parola «ordine» non fa un ordine nuovo.
+  // («partito», non «partita»: la partita è un'altra cosa)
+  const ordineCheEsce = /\b(hub|cliente|clienti)\b/.test(t) || /\b((spedit|mandat|ritirat|preparat|pront)[oaie]|partit[oi])\b/.test(t);
+  if (ordineCheEsce && doveArrivo < 0 && d.operazione === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t)) return { tipo: 'non_capito', voluto: true };
   if (doveArrivo >= 0 && doveOrdine >= 0) {
     if (doveArrivo > doveOrdine) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'È merce arrivata, o un ordine che hai fatto?', fornitori: fornitoriDetti(testo, filati),
       voci: [{ op: 'arrivo', testo: 'È arrivata merce', sotto: 'apro l\'ordine in arrivo' }, { op: 'ordine_filato', testo: 'Ho fatto un ordine', sotto: 'lo segno in arrivo' }] };
@@ -149,6 +161,7 @@ export function capisci(frase, stato, { modo = null } = {}) {
   const sbaglio = /\b(ho sbagliato|mi sono sbagliato|abbiamo sbagliato|per sbaglio|per errore|sbagliat[oaie])\b/.test(t);
   if (famiglia === 'arrivo' && /\bsbagliat[oaie]\b/.test(t)) return { tipo: 'negazione' };
   if (famiglia && famiglia !== 'arrivo' && (sbaglio || w.some((x, i) => verbi.has(x) && w.slice(Math.max(0, i - 3), i).some(y => y === 'non' || y === 'mai')))) return { tipo: 'negazione' };
+  if (famiglia && famiglia !== 'arrivo' && CAMBIA_SENSO.test(t)) return { tipo: 'negazione', dubbio: true };
   if (famiglia === 'piu') {
     // «ho fatto trenta rocche, stampami le etichette»: prima il carico, le etichette si propongono dopo. Ma solo se il carico
     // è detto PRIMA: «stampa le etichette delle rocche che ho fatto» chiede solo le etichette, e allora si domanda.
@@ -164,10 +177,14 @@ export function capisci(frase, stato, { modo = null } = {}) {
   const NOME_CARICO = /^(il|un|del|al|dal|nel|sul|col|quel|questo|ultimo|primo|secondo|stesso)$/;
   const doveCarico = w.findIndex((x, i) => /^(carico|carica|caricami|caricare|aggiungo)$/.test(x) && !(x === 'carico' && NOME_CARICO.test(w[i - 1] ?? ''))), doveEtichette = w.findIndex(x => /^(etichett[ae]|stamp[a-z]*)$/.test(x));
   if (famiglia === 'etichette' && doveCarico >= 0 && doveEtichette > doveCarico) { famiglia = 'carico'; scelta = true; }
+  // Senza un verbo riconosciuto le regole di prima non sono scattate: valgono lo stesso. «trenta rocche tornado limone domani» dopo un
+  // pulsante grande, «non due box di limone», una frase non capita con «domani» o «rimesse» (che altrimenti andrebbe all'AI): niente.
+  if (!famiglia && (CAMBIA_SENSO.test(t) || sbaglio || w.includes('non') || w.includes('mai'))) return { tipo: 'negazione', dubbio: true, senzaVerbo: true };
   if (!famiglia) {
     if (modo) return { tipo: 'proposta', proposta: conScelta(daFuori({ op: modo, quantita }, testo), { op: modo, opOk: true }) };
     if (!pf.prodotti.length && !mp.length) return { tipo: 'non_capito' };
-    return { tipo: 'cosa_fare', materia: materia(testo, t, null, attivi, filati, pf, mp, L), frase: testo, quantita };
+    // «ho ricevuto la castagna», «mi hanno portato tre box di castagna»: non dice «arrivato», ma tra le scelte ci va l'arrivo
+    return { tipo: 'cosa_fare', materia: materia(testo, t, null, attivi, filati, pf, mp, L), frase: testo, quantita, ...(doveArrivo >= 0 ? { arrivo: true, fornitori: fornitoriDetti(testo, filati) } : {}) };
   }
   if (famiglia === 'arrivo') return { tipo: 'proposta', proposta: daFuori({ op: 'arrivo' }, testo), fornitori: fornitoriDetti(testo, filati) };
   const m = materia(testo, t, famiglia, attivi, filati, pf, mp, L);

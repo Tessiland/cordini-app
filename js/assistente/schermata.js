@@ -80,10 +80,15 @@ export const htmlFumetto = sc => `<div>${esc(scritto(sc.dire))}${sc.sotto ? `<sm
 export const htmlUltima = (u, dubbio = null) => (dubbio ? `<span class="in-dubbio">⚠️ Non so ancora se è stata registrata: <b>${esc(dubbio.testo)}</b> · ore ${esc(dubbio.ora)}</span> ` : '')
   + (u ? `Ultima cosa fatta: <b>${esc(u.testo)}</b> · ore ${esc(u.ora)} <button type="button" id="annulla">Annulla</button>` : dubbio ? '' : 'Oggi non hai ancora registrato niente da qui.');
 
-export function creaSchermata({ dialogo }) {
+export const PAUSA_TOCCHI = 500;                   // millisecondi
+export const ATTESA_VISIBILE = 900;                // dopo quanto, se non è ancora arrivata la risposta, compare «Un momento…»
+export function creaSchermata({ dialogo, adesso = () => Date.now(), attesaVisibile = ATTESA_VISIBILE }) {
   const $ = id => document.getElementById(id);
   const pagina = $('pagina'), scenaEl = $('scena'), fumetto = $('fumetto'), campo = $('testo'), mic = $('mic');
   let scena = null, occupato = false;
+  // Dopo un cambio di scena i pulsanti aspettano un momento: il secondo colpo di un doppio tocco non deve cadere sul pulsante
+  // comparso nello stesso posto («Sì, sono sicuro» → «SÌ, CONFERMO»).
+  let fermiFino = 0;
   let tasti = '';                                  // le cifre battute sul tastierino
   let posto = { l1: '', l2: '', n: '' };           // lo scaffale che si sta componendo
   let voce = true;
@@ -100,7 +105,8 @@ export function creaSchermata({ dialogo }) {
     } catch { /* il browser non parla: resta lo scritto */ }
   }
   const zitto = () => { try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch { /* niente */ } };
-  function scriviVoce() { $('voce-btn').textContent = voce ? '🔊 Voce accesa' : '🔇 Voce spenta'; }
+  // (sul telefono resta la scritta corta: se è accesa o spenta lo dice il disegno)
+  function scriviVoce() { $('voce-btn').innerHTML = `${voce ? '🔊' : '🔇'}<span class="lungo"> Voce ${voce ? 'accesa' : 'spenta'}</span><span class="corto"> Voce</span>`; }
   // quale voce: la più naturale tra quelle italiane che questo computer ha; «Cambia voce» fa sentire le altre e la scelta resta
   let vociItaliane = [], vocePreferita = null;
   function caricaVoci() {
@@ -118,7 +124,7 @@ export function creaSchermata({ dialogo }) {
     try { localStorage.setItem(CHIAVE_NOME_VOCE, vocePreferita.name); } catch { /* vale fino alla chiusura */ }
     if (!voce) { voce = true; try { localStorage.setItem(CHIAVE_VOCE, '1'); } catch { /* idem */ } scriviVoce(); }
     // una frase di prova che non parla di operazioni, e senza toccare quello che c'è scritto sullo schermo (può esserci un cartello aperto)
-    $('cambia-voce-btn').textContent = `🗣️ Voce ${i + 1} di ${vociItaliane.length}`;
+    $('cambia-voce-btn').innerHTML = `🗣️<span class="lungo"> Voce ${i + 1} di ${vociItaliane.length}</span><span class="corto"> ${i + 1}/${vociItaliane.length}</span>`;
     $('cambia-voce-btn').title = vocePreferita.name;
     parla('Buongiorno, questa è la mia voce.');
   }
@@ -151,13 +157,17 @@ export function creaSchermata({ dialogo }) {
   // ── Mostrare una scena
   function mostra(sc) {
     if (!sc) return;
-    const cambiata = !scena || scena.dire !== sc.dire || scena.tipo !== sc.tipo;
+    const prima = scena, cambiata = !scena || scena.dire !== sc.dire || scena.tipo !== sc.tipo;
     scena = sc; tasti = ''; posto = { l1: '', l2: '', n: '' };
+    // (non dentro la lista di un arrivo: lì ogni tocco cambia la frase in alto ma i pulsanti restano al loro posto, e il tocco sulla
+    // riga dopo, fatto subito, non deve perdersi)
+    if (cambiata && !(sc.tipo === 'arrivo' && prima?.tipo === 'arrivo')) fermiFino = adesso() + PAUSA_TOCCHI;
     $('bot').classList.toggle('errore', sc.tono === 'errore');
     $('avatar').textContent = sc.tono === 'errore' ? '⚠️' : '🤖';
     fumetto.innerHTML = htmlFumetto(sc);
     $('home-btn').hidden = !sc.indietro;
     scenaEl.innerHTML = htmlScena(sc);
+    if (pagina.dataset) pagina.dataset.tipo = sc.tipo ?? '';     // lo stile del telefono compatta il cartello: il Sì e il No devono stare nello schermo
     scriviNumero();
     $('ultima').innerHTML = htmlUltima(sc.ultima, sc.dubbio);
     window.scrollTo(0, 0);
@@ -172,9 +182,11 @@ export function creaSchermata({ dialogo }) {
   async function fai(chiamata) {
     if (occupato) return;
     occupato = true; pagina.classList.add('occupato');
+    // se la risposta tarda (l'archivio lento, l'assistente che ci pensa) lo si vede: lo schermo fermo sembra rotto
+    const lento = setTimeout(() => { fumetto.innerHTML = htmlFumetto({ dire: 'Un momento…', sotto: 'Ci sto pensando.' }); }, attesaVisibile);
     try { mostra(await chiamata()); }
     catch { avvisa('Qualcosa non ha funzionato.', 'Non ho registrato niente. Riprova, oppure torna all\'inizio.'); }
-    finally { occupato = false; pagina.classList.remove('occupato'); }
+    finally { clearTimeout(lento); occupato = false; pagina.classList.remove('occupato'); }
   }
   const invia = frase => {
     const t = String(frase ?? '').trim();
@@ -187,7 +199,7 @@ export function creaSchermata({ dialogo }) {
   // ── Tocchi
   pagina.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
-    if (b.dataset.id !== undefined) return fai(() => dialogo.tocca(Number(b.dataset.id)));
+    if (b.dataset.id !== undefined) return adesso() < fermiFino ? undefined : fai(() => dialogo.tocca(Number(b.dataset.id)));
     if (b.dataset.tasto !== undefined) return tasto(b.dataset.tasto);
     if (b.dataset.lettera1) { posto.l1 = b.dataset.lettera1; if (!LETTERE2[posto.l1].includes(posto.l2)) posto.l2 = ''; return scriviNumero(); }
     if (b.dataset.lettera2) { posto.l2 = b.dataset.lettera2; return scriviNumero(); }
@@ -197,25 +209,29 @@ export function creaSchermata({ dialogo }) {
     if (b.id === 'cambia-voce-btn') return cambiaVoce();
     if (b.id === 'voce-btn') { voce = !voce; try { localStorage.setItem(CHIAVE_VOCE, voce ? '1' : '0'); } catch { /* vale fino alla chiusura */ } scriviVoce(); if (!voce) zitto(); }
   });
-  $('form').addEventListener('submit', e => { e.preventDefault(); invia(campo.value); });
+  $('form').addEventListener('submit', e => { e.preventDefault(); scartaAscolto(); invia(campo.value); });
 
   // ── Microfono: un tocco e si parla (si ferma da solo); tenendolo premuto si ferma al rilascio
   const Riconosci = window.SpeechRecognition || window.webkitSpeechRecognition;
   let ascolto = null, premutoDa = 0;
+  // Se manda la riga da sé («Invia») mentre il microfono ascolta ancora, quell'ascolto non deve rimandare la stessa frase quando si
+  // ferma: un «sì» partito due volte salterebbe la seconda conferma.
+  let scartaAscolto = () => {};
   function ascolta() {
     if (!Riconosci) return avvisa('In questo programma il microfono non c\'è.', 'Usa Chrome, oppure scrivi la frase qui sotto.');
     if (ascolto || occupato) return;
     try {
       zitto();
-      let testo = '';
-      ascolto = new Riconosci(); ascolto.lang = 'it-IT'; ascolto.interimResults = true; ascolto.continuous = false;
-      ascolto.onresult = ev => { testo = Array.from(ev.results).map(x => x[0].transcript).join(' '); campo.value = testo; };
+      let testo = '', scartato = false;
+      const questo = ascolto = new Riconosci(); ascolto.lang = 'it-IT'; ascolto.interimResults = true; ascolto.continuous = false;
+      scartaAscolto = () => { scartato = true; scartaAscolto = () => {}; try { questo.stop(); } catch { /* già fermo */ } };
+      ascolto.onresult = ev => { if (scartato) return; testo = Array.from(ev.results).map(x => x[0].transcript).join(' '); campo.value = testo; };
       ascolto.onerror = ev => {
         if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') avvisa('Non ho il permesso di usare il microfono.', 'Si dà dal lucchetto accanto all\'indirizzo della pagina. Intanto puoi scrivere qui sotto.');
         else if (ev.error === 'audio-capture') avvisa('Non trovo il microfono.', 'Controlla che sia collegato. Intanto puoi scrivere qui sotto.');
         else if (ev.error !== 'no-speech' && ev.error !== 'aborted') avvisa('Non riesco a sentirti.', 'Riprova, oppure scrivi la frase qui sotto.');
       };
-      ascolto.onend = () => { mic.classList.remove('ascolto'); ascolto = null; invia(testo); };
+      ascolto.onend = () => { mic.classList.remove('ascolto'); if (ascolto === questo) ascolto = null; if (!scartato) { scartaAscolto = () => {}; invia(testo); } };
       ascolto.start(); mic.classList.add('ascolto');
     } catch { ascolto = null; mic.classList.remove('ascolto'); }
   }
@@ -224,6 +240,8 @@ export function creaSchermata({ dialogo }) {
   ['pointerup', 'pointercancel'].forEach(t => mic.addEventListener(t, () => { if (ascolto && Date.now() - premutoDa > 700) smetti(); }));
 
   $('data').textContent = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  // sul telefono la riga è stretta: un invito corto, che ci stia tutto
+  if (window.matchMedia?.('(max-width:560px)').matches) campo.placeholder = 'Scrivi, o tocca il microfono';
   scriviVoce();
   caricaVoci();
   if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', caricaVoci);     // le voci arrivano un attimo dopo l'apertura

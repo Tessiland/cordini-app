@@ -4,7 +4,7 @@
 
 export const GUIDA = [
   { ico: '🗣️', titolo: 'Come gli parlo',
-    testo: 'Tocca il microfono e parla, oppure scrivi nella riga in basso e premi Invio. Se preferisci, tocca i pulsanti grandi e segui le domande.',
+    testo: 'Tocca il microfono e parla, oppure scrivi nella riga in basso e premi Invio. Se preferisci, tocca i pulsanti grandi e segui le domande. Se il microfono storpia un nome e non lo riconosco, provo a capirlo e te lo chiedo: «Ho capito Thai Sublime Verde. È giusto?».',
     esempi: ['ho fatto quaranta rocche di thai sublime beige', 'prendo un box di nero Indorama'] },
   { ico: '✅', titolo: 'Registra solo dopo il tuo Sì',
     testo: 'Prima di registrare ti mostra un cartello con quello che ha capito: prodotto, partita, scaffale e numero. Controlla e tocca SÌ. Se è sbagliato tocca NO e non succede niente.' },
@@ -18,12 +18,12 @@ export const GUIDA = [
     testo: 'Trovi l\'ordine in arrivo con le sue righe. Se manca qualcosa tocca la riga che non è arrivata; se di una riga è arrivato di meno, tocca «Ne sono arrivati meno». Per i filati ordinati a chili ti chiedo due cose: quanti chili sono arrivati (se sono tutti, tocca «Tutti»; puoi anche dirlo subito: «sono arrivati sessanta chili di cuoio») e in quanti box; restano scritti tutti e due, e se manca almeno un box il resto rimane in arrivo. Se carichi a mano un filato che è in un ordine in arrivo, prima ti chiedo se è quella merce. Se hai fatto tu un ordine, dimmelo e lo segno in arrivo.',
     esempi: ['è arrivato Indorama', 'ho ordinato tre box di nero Indorama, arrivano il 15 dicembre'] },
   { ico: '🏷️', titolo: 'Etichette',
-    testo: 'Dopo ogni carico ti chiedo se stampare le etichette, una per rocca. Puoi anche chiederle da sole.',
+    testo: 'Dopo ogni carico ti chiedo se stampare le etichette, una per rocca. Puoi anche chiederle da sole. Se il carico l\'hai fatto dal telefono, al computer tocca «Etichette»: in cima trovi «Caricati oggi», con le rocche già contate.',
     esempi: ['stampa venti etichette di kigo oro'] },
   { ico: '↩️', titolo: 'Ho sbagliato',
     testo: 'In basso c\'è sempre l\'ultima cosa che hai fatto, con il pulsante «Annulla». Rimette i numeri come prima. Vale per l\'ultima operazione di oggi.' },
   { ico: '❓', titolo: 'Le domande',
-    testo: 'Puoi chiedermi cosa sta finendo, cosa mettere in produzione, cosa deve arrivare, e quanto c\'è di un prodotto o di un filato.',
+    testo: 'Puoi chiedermi cosa sta finendo, cosa mettere in produzione, cosa deve arrivare, e quanto c\'è di un prodotto o di un filato. Puoi farmi anche altre domande sul magazzino: provo a rispondere, e sotto la risposta trovi sempre le schede coi numeri presi dal magazzino.',
     esempi: ['quante rocche ci sono di thai sublime nero?', 'quando arriva il caffè di Indorama?'] },
   { ico: '📱', titolo: 'Le rocche si prelevano col palmare',
     testo: 'Da qui le rocche si caricano soltanto. Per prelevarle si usa il palmare, che dice cosa prendere e in quale scaffale.' },

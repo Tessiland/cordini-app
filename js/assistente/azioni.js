@@ -135,7 +135,8 @@ export function creaAzioni(fs, db, { operatore }) {
         const arrivati = aChili ? chili : r.box;                                 // nella stessa unità della riga
         c.disp += r.box;
         c.ord = Math.max(0, c.ord - (resto > 0 ? arrivati : ordinati));
-        linee[r.indice] = { ...linea, ...(resto > 0 ? { quantitaOrdinata: arrivati } : {}), ricevuto: true, boxCaricati: r.box, ...(chili != null ? { kgArrivati: chili } : {}) };
+        // «arrivoDi»: il segno di questo arrivo sulla riga. L'annullo la ritrova da qui, non dalla posizione (che un altro annullo può spostare)
+        linee[r.indice] = { ...linea, ...(resto > 0 ? { quantitaOrdinata: arrivati } : {}), ricevuto: true, boxCaricati: r.box, ...(chili != null ? { kgArrivati: chili } : {}), arrivoDi: chiave };
         if (resto > 0) resti.push({ ...linea, quantitaOrdinata: resto, ricevuto: false, restoDi: chiave });
         movimenti.push([rifMov('movimenti', chiave, `_${n}`), { ...base(), idProdotto: linea.idProdotto, nomeProdotto: c.nome, tipo: 'carico', quantita: r.box, ...(chili != null ? { kg: chili } : {}), quantitaDopo: c.disp,
           nota: nota(`arrivo ordine ${pulisci(ordine.idFornitore)}${chili != null ? `, ${chili} kg in ${r.box} box` : ''}`, frase) }]);
@@ -290,10 +291,16 @@ export function creaAzioni(fs, db, { operatore }) {
           if (ora !== (cambi.has(id) ? cambi.get(id).ora : f.dopo.disp)) throw new Error(CAMBIATO(`i box di ${s.data().nome ?? 'un filato'} sono diventati ${ora}`));
         }
         if (r.chiave && linee.some(l => l.restoDi === r.chiave && l.ricevuto)) throw new Error(RESTO_ARRIVATO);
+        // Ogni riga si ritrova dal segno che il suo arrivo le ha lasciato e dal filato: prima dov'era, poi cercandola (un altro
+        // annullo può aver tolto una riga del resto e spostato le altre). Se non c'è più com'era, ci si ferma.
+        const prese = new Set();
+        const mia = (l, i, x) => !!l && !prese.has(i) && l.arrivoDi === r.chiave && l.idProdotto === x.idProdotto;
         for (const x of r.righe) {
-          const { boxCaricati, kgArrivati, ...linea } = linee[x.indice] ?? {};
-          if (!linea.ricevuto || boxCaricati !== x.box || (x.chili != null && kgArrivati !== x.chili)) throw new Error(CAMBIATO('l\'ordine è stato modificato'));
-          linee[x.indice] = { ...linea, quantitaOrdinata: x.ordinati ?? linea.quantitaOrdinata, ricevuto: false };
+          const i = mia(linee[x.indice], x.indice, x) ? x.indice : linee.findIndex((l, k) => mia(l, k, x));
+          const { boxCaricati, kgArrivati, arrivoDi, ...linea } = linee[i] ?? {};
+          if (i < 0 || !linea.ricevuto || boxCaricati !== x.box || (x.chili != null && kgArrivati !== x.chili)) throw new Error(CAMBIATO('l\'ordine è stato modificato'));
+          prese.add(i);
+          linee[i] = { ...linea, quantitaOrdinata: x.ordinati ?? linea.quantitaOrdinata, ricevuto: false };
         }
         linee = linee.filter(l => !(r.chiave && l.restoDi === r.chiave));       // via le righe del resto nate da questo arrivo
         for (const [id, f] of Object.entries(r.filati)) {

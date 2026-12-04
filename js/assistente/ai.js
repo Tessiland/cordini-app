@@ -1,0 +1,126 @@
+// ─── Assistente · il collegamento all'AI ──────────────────────────
+// L'AI entra solo dove il programma da solo non arriva: una frase che non
+// ha capito, un nome che non riconosce, una domanda a cui non sa rispondere.
+// Qui c'è:
+//  1) cosa le si manda: la fotografia del magazzino (fotografia.js), senza
+//     i nomi di chi ha fatto i movimenti, e la frase;
+//  2) come si legge quello che risponde. Niente di ciò che dice è creduto
+//     sulla parola: una proposta di operazione torna ai controlli
+//     (controlli.js) come ogni altra proposta «da fuori»; di una risposta la
+//     frase si dice solo se i suoi numeri sono quelli del magazzino, e sotto
+//     vanno le schede coi numeri veri, presi dal programma.
+// Qualunque cosa non torni (rete, tempo, forma sbagliata, sigla inventata)
+// diventa { tipo: 'niente' }: il dialogo allora fa quello che faceva senza AI.
+// L'AI non scrive mai niente: da qui non parte nessuna registrazione.
+
+import { fotografia, scheda } from './fotografia.js';
+import { norm, numero } from './testi.js';
+
+export const ATTESA_AI = 12000;                    // oltre questo tempo non si aspetta più: si fa come senza AI
+export const FRASE_MASSIMA = 300;                  // lo stesso limite del server
+const OPERAZIONI = new Set(['carico_rocche', 'prelievo_rocche', 'prelievo_filato', 'carico_filato', 'arrivo', 'ordine_filato', 'etichette']);
+const MASSIMO = { righe: 40, filati: 8, schede: 8, risposta: 400 };
+const niente = motivo => ({ tipo: 'niente', motivo });
+
+// ── La fotografia per l'AI: quella del programma, senza l'ultima colonna dei movimenti (chi li ha fatti) e senza gli ordini di
+//    produzione, che questa schermata non legge (resterebbe scritto «nessuno» anche quando ci sono).
+export function quadroPerAI(stato, adesso = Date.now()) {
+  const f = fotografia(stato, adesso), righe = [];
+  let movimenti = false, produzione = false;
+  for (const l of f.testo.split('\n')) {
+    if (l.startsWith('ORDINI DI PRODUZIONE')) { produzione = true; continue; }
+    if (produzione) { if (!l.trim()) produzione = false; continue; }           // via tutta la sezione, con la riga vuota che la chiude
+    if (l.startsWith('MOVIMENTI DEGLI ULTIMI')) { movimenti = true; righe.push(l); continue; }
+    if (movimenti && !l.trim()) movimenti = false;
+    righe.push(movimenti && l.includes(' | ') ? l.slice(0, l.lastIndexOf(' | ')) : l);
+  }
+  return { testo: righe.join('\n'), daSigla: f.daSigla };
+}
+
+// ── La frase dell'AI si dice solo se non può essere presa per un numero del magazzino o per un «fatto»:
+//  · niente numeri, né in cifre né a parole: i numeri li dice il programma, leggendo le schede (prima i numeri si confrontavano con
+//    quelli delle righe citate, ma una partita, uno scaffale, un codice o l'ora passavano per quantità);
+//  · niente frasi che dicono di aver fatto qualcosa («ho registrato», «fatto», «caricato»): l'AI non registra niente, e detto dalla
+//    schermata sembrerebbe vero.
+const NON_NUMERI = new Set(['uno']);                                          // «uno» è quasi sempre un articolo o un pronome
+const haNumeri = testo => /\d/.test(testo) || norm(testo).split(' ').some(x => !NON_NUMERI.has(x) && numero(x) !== null);
+const DICE_FATTO = /\b(fatto|fatta|registrat[oaie]|segnat[oaie]|salvat[oaie]|annullat[oaie]|stampat[oaie]|aggiunt[oaie]|tolt[oaie])\b|\b(ho|abbiamo|e stato|e stata|sono stat[ie]) (gia |appena |ora |adesso )?(caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt)/;
+// le prime tre schede lette dal programma; quelle con lo stesso titolo (due scaffali dello stesso prodotto) insieme
+function leggiSchede(elenco) {
+  const gruppi = new Map();
+  for (const e of elenco.slice(0, 3)) gruppi.set(e.titolo, [...(gruppi.get(e.titolo) ?? []), `${e.numero} ${e.unita}`]);
+  return [...gruppi].map(([titolo, numeri]) => `${titolo}: ${numeri.join(' e ')}.`).join(' ');
+}
+
+/**
+ * Dalla risposta del server a qualcosa che il dialogo può usare.
+ *  { tipo:'operazione', proposta:{ op, candidatiPF, candidatiMP, quantita } }   → va passata a daFuori() e ai controlli
+ *  { tipo:'risposta', dire, elenco, taciuta }   → dire: la frase dell'AI (se si può dire) più la lettura delle prime schede, fatta dal
+ *     programma; taciuta: la frase dell'AI non si è potuta dire, restano le schede
+ *  { tipo:'niente', motivo }
+ */
+export function leggiEsito(esito, quadro, stato, adesso = Date.now()) {
+  if (!esito || typeof esito !== 'object') return niente('forma');
+  const lista = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : []);
+  const cosa = s => quadro.daSigla.get(s) ?? null;
+
+  if (esito.tipo === 'operazione') {
+    if (!OPERAZIONI.has(esito.operazione)) return niente('operazione');
+    const diTipo = (sigle, tipo, quante) => lista(sigle).map(cosa).filter(x => x?.tipo === tipo).map(x => x.id).slice(0, quante);
+    return { tipo: 'operazione', proposta: {
+      op: esito.operazione,
+      candidatiPF: diTipo(esito.righe, 'pf', MASSIMO.righe),
+      candidatiMP: diTipo(esito.filati, 'mp', MASSIMO.filati),
+      quantita: Number.isInteger(esito.quantita) && esito.quantita > 0 ? esito.quantita : null,
+    } };
+  }
+
+  if (esito.tipo === 'risposta') {
+    const frase = typeof esito.risposta === 'string' ? esito.risposta.replace(/[*_#`<>|]/g, '').replace(/\s+/g, ' ').trim() : '';
+    if (!frase || frase.length > MASSIMO.risposta) return niente('risposta');
+    const sigle = lista(esito.schede).filter(cosa).slice(0, MASSIMO.schede);
+    const elenco = sigle.map(s => scheda(cosa(s).tipo, cosa(s).id, stato, adesso)).filter(Boolean);
+    const siPuoDire = !haNumeri(frase) && !DICE_FATTO.test(norm(frase));
+    if (!siPuoDire && !elenco.length) return niente(haNumeri(frase) ? 'numeri' : 'fatto');
+    // i numeri li legge il programma dalle schede (le prime tre): sono quelli del magazzino
+    const dire = [siPuoDire ? frase : 'Ecco cosa c\'è nel programma.', leggiSchede(elenco)].filter(Boolean).join(' ');
+    return { tipo: 'risposta', dire, elenco, taciuta: !siPuoDire };
+  }
+
+  return niente(esito.tipo === 'non_capito' ? 'non_capito' : 'forma');
+}
+
+/**
+ * Il collegamento vero. token(): il token dell'accesso di chi è entrato; manda: la fetch del browser (le prove ne passano una finta).
+ * Ritorna chiedi(frase, stato, adesso) → uno dei tre esiti di leggiEsito. Non lancia mai.
+ */
+export function creaAI({ token, manda = (u, o) => fetch(u, o), url = '/api/assistente', attesa = ATTESA_AI }) {
+  // Se il pezzo sul server non c'è (404) o è senza chiave (503) non serve riprovare a ogni frase: per questa pagina l'AI resta spenta.
+  let spenta = false;
+  return async function chiedi(frase, stato, adesso = Date.now()) {
+    const testo = String(frase ?? '').trim();
+    if (spenta) return niente('spenta');
+    if (!testo) return niente('vuota');
+    if (testo.length > FRASE_MASSIMA) return niente('lunga');
+    // Il tempo massimo copre tutto il giro: il token (che a pagina aperta da ore va rinnovato, e passa dalla rete), la chiamata e la
+    // lettura della risposta. Scaduto quello, si fa come senza AI, qualunque cosa stia ancora aspettando.
+    const ferma = new AbortController();
+    let timer;
+    const tempo = new Promise(fatto => { timer = setTimeout(() => { ferma.abort(); fatto(niente('tempo')); }, attesa); });
+    const giro = (async () => {
+      const quadro = quadroPerAI(stato, adesso);
+      const gettone = await token();
+      if (ferma.signal.aborted) return niente('tempo');
+      const r = await manda(url, {
+        method: 'POST', signal: ferma.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gettone}` },
+        body: JSON.stringify({ frase: testo, quadro: quadro.testo }),
+      });
+      if (r.status === 404 || r.status === 503) spenta = true;
+      if (!r.ok) return niente(`server ${r.status}`);
+      const j = await r.json();
+      return j?.ok === true ? leggiEsito(j.esito, quadro, stato, adesso) : niente('server');
+    })().catch(() => niente(ferma.signal.aborted ? 'tempo' : 'rete'));
+    try { return await Promise.race([giro, tempo]); } finally { clearTimeout(timer); }
+  };
+}

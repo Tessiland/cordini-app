@@ -527,7 +527,8 @@ async function registraArrivo(productId, orderId, itemIndex, quantity, unita, no
       // la riga dev'essere ancora quella del pulsante: un'altra postazione può averla già caricata o aver cambiato l'ordine
       const prodotti = [...(ordSnap.data().prodotti ?? [])];
       const riga = prodotti[itemIndex];
-      if (!riga || riga.ricevuto || riga.idProdotto !== productId) throw new Error("Nel frattempo l'ordine è cambiato: ricarica la pagina e riprova.");
+      // (anche nella quantità: un resto rifatto dalla schermata semplice può stare allo stesso posto con un altro numero)
+      if (!riga || riga.ricevuto || riga.idProdotto !== productId || parseInt(riga.quantitaOrdinata ?? 0) !== quantity) throw new Error("Nel frattempo l'ordine è cambiato: ricarica la pagina e riprova.");
 
       const nuovoOrdinato = Math.max(0, attualeOrdinato - (restoKg > 0 ? kgArrivati : quantity));
       t.update(productRef, {

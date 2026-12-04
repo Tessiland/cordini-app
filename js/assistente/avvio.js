@@ -14,6 +14,7 @@ import { creaAzioni } from './azioni.js';
 import { creaDialogo } from './dialogo.js';
 import { creaSchermata } from './schermata.js';
 import { stampaEtichette } from './etichette-stampa.js';
+import { creaAI } from './ai.js';
 import { GIORNI } from './conti.js';
 
 const $ = id => document.getElementById(id);
@@ -56,6 +57,15 @@ function apri(db, utente) {
   const stato = { prodottiFiniti: [], prodotti: [], ordini: [], movimentiPF: [], movimentiMP: [], ordiniProduzione: [], descrizioni: {} };
   const attesi = new Set(['prodottiFiniti', 'prodotti', 'ordini', 'movimentiPF', 'movimentiMP', 'descrizioni']);
   let schermata = null;
+  // Ogni lettura in tempo reale che arriva fa avanzare questo contatore. Dopo una scrittura il magazzino nuovo arriva da lì, un
+  // attimo dopo: la conversazione lo aspetta (poco), così i controlli sulla frase dopo vedono già l'operazione appena fatta.
+  let versione = 0;
+  const aspettano = new Set();
+  const dopoScrittura = prima => (prima == null || versione > prima ? Promise.resolve() : new Promise(fatto => {
+    const fine = () => { clearTimeout(timer); aspettano.delete(fine); setTimeout(fatto, 150); };     // un momento in più: una scrittura tocca più raccolte
+    const timer = setTimeout(fine, 2000);
+    aspettano.add(fine);
+  }));
 
   function arrivato(nome) {
     attesi.delete(nome);
@@ -66,7 +76,10 @@ function apri(db, utente) {
       scrivi: u => (u ? localStorage.setItem(chiave, JSON.stringify(u)) : localStorage.removeItem(chiave)),
     };
     const azioni = creaAzioni({ doc, collection, runTransaction, serverTimestamp, getDoc, getDocs, query, where }, db, { operatore: utente.email });
-    const dialogo = creaDialogo({ stato: () => stato, azioni, stampa: stampaEtichette, nome: nomeDa(utente.email), memoria });
+    const dialogo = creaDialogo({ stato: () => stato, azioni, stampa: stampaEtichette, nome: nomeDa(utente.email), memoria,
+      primaDiScrivere: () => versione, dopoScrittura, fermo: () => guasti.lettura || guasti.rete,
+      // l'AI: chiede al pezzo sul server col token di chi è entrato (se il pezzo non c'è, o è senza chiave, resta spenta e si fa come senza)
+      ai: creaAI({ token: async () => (await utente.getIdToken?.()) ?? '' }) });
     schermata = creaSchermata({ dialogo });
     vedi('pagina');
     schermata.mostra(dialogo.inizio());
@@ -75,12 +88,12 @@ function apri(db, utente) {
   }
   const errore = err => {
     console.error('Assistente, lettura del magazzino:', err);
-    if (schermata) guasto('lettura', 'Non riesco a leggere il magazzino: i numeri potrebbero non essere aggiornati. Ricarica la pagina.');
+    if (schermata) guasto('lettura', 'Non riesco a leggere il magazzino: i numeri potrebbero non essere aggiornati. Ricarica la pagina: finché non la ricarichi non registro niente.');
     else $('attesa-testo').textContent = 'Non riesco a leggere il magazzino. Controlla internet e ricarica la pagina.';
   };
   // le date messe dal server arrivano un attimo dopo la scrittura: nel frattempo vale quella stimata
   const righe = snap => snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
-  const ascolta = (nome, rif) => onSnapshot(rif, snap => { stato[nome] = righe(snap); arrivato(nome); }, errore);
+  const ascolta = (nome, rif) => onSnapshot(rif, snap => { stato[nome] = righe(snap); versione++; for (const f of [...aspettano]) f(); arrivato(nome); }, errore);
 
   const dal = new Date(); dal.setDate(dal.getDate() - GIORNI);
   const recenti = raccolta => query(collection(db, raccolta), where('timestamp', '>=', Timestamp.fromDate(dal)));   // come la sezione Alert
