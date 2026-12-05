@@ -56,14 +56,18 @@ const NON_PARTITO = /\b(ordino|ordinare|ordiniamo|ordinero)\b/;                 
 const NON_MANDATO = new RegExp([
   '\\banzi\\b',
   '\\b(mando|mandiamo|mandero|manderemo|spedisco|spediamo|spediro|spediremo|inviamo|inviero|invieremo|inoltriamo|inoltrero)\\b',
-  // «invio» e «inoltro» sono anche nomi («invio previsto venerdì»): verbi solo con un pronome davanti o un articolo dopo
-  '\\b(lo|la|li|le|glielo|gliela|glieli|gliele) (invio|inoltro)\\b', '\\b(invio|inoltro) (il|la|l|lo|un|una|i|le|gli)\\b',
+  // «invio» e «inoltro» sono verbi («lo invio», «invio dopo», «invio io»), tranne quando dopo viene «previsto / fatto / effettuato / del / di» («invio previsto venerdì»)
+  '\\b(invio|inoltro)\\b(?! (previst[oa]|fatt[oa]|effettuat[oa]|del|della|dell|di)\\b)',
+  // «lo confermo», «glielo confermo», «poi / dopo / domani confermo»: l'ordine è ancora da confermare, anche in fondo alla frase
+  '\\b(lo|la|li|le|glielo|gliela|glieli|gliele|ne|poi|dopo|domani|oggi|stasera) conferm(o|iamo|ero|eremo)\\b',
   // «confermo» ferma se parla dell'ordine da confermare; non «sì, confermo», non in fondo alla frase, non «confermo (che) ho ordinato / di aver…»
   '(?<!\\bsi )\\bconferm(o|iamo|ero|eremo)\\b(?! (ho|abbiamo|che|di aver)\\b)(?!$)',
   '\\b(faccio|facciamo) partire\\b',
   '\\b(devo|dobbiamo) (ancora |solo |poi |prima )?(mandar|spedir|inviar|inoltrar|confermar|far)[a-z]*\\b',
   '\\b(da|va|vanno) (ancora )?(mandat[oaie]|mandare|spedit[oaie]|spedire|inviat[oaie]|inviare|inoltrare)\\b',
   '(?<!\\b(data|consegna|arrivo) )\\b(da|va|vanno) (ancora )?(confermat[oaie]|confermare)\\b',
+  // «ordine e consegna da confermare»: da confermare c'è anche l'ordine
+  '\\bordine (e|ed|o) (la |il |l )?(data|consegna|arrivo) (da|va|vanno) (ancora )?(confermat[oaie]|confermare)\\b',
   '\\bnon (l |lo |li |la |le |glielo |gliel |ancora )*(ho|abbiamo) (ancora )?(mandat|spedit|inviat|inoltrat|confermat)',
 ].join('|'));
 const tempoDellaConsegna = t => HA_ORDINATO.test(t) && !NON_PARTITO.test(t) && t.search(DOPO) > t.search(HA_ORDINATO);
@@ -232,7 +236,7 @@ export function capisci(frase, stato, { modo = null } = {}) {
   if (!famiglia && (CAMBIA_SENSO.test(t, modo === 'ordine_filato' ? 'ordine' : null) || sbaglio || w.includes('non') || w.includes('mai'))) return { tipo: 'negazione', dubbio: true, senzaVerbo: true };
   if (!famiglia) {
     // («Prendo filato» premuto → «due box di nocciola dal corriere»: è merce arrivata anche senza il verbo)
-    if (modo === 'prelievo_filato' && DAL_CORRIERE.test(t)) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, arrivo: true, fornitori: fornitoriDetti(testo, filati) };
+    if (modo === 'prelievo_filato' && (DAL_CORRIERE.test(t) || doveArrivo >= 0)) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, arrivo: true, fornitori: fornitoriDetti(testo, filati) };
     if (modo) return { tipo: 'proposta', proposta: conScelta(daFuori({ op: modo, quantita }, testo), { op: modo, opOk: true }) };
     if (!pf.prodotti.length && !mp.length) return { tipo: 'non_capito' };
     // «ho ricevuto la castagna», «mi hanno portato tre box di castagna»: non dice «arrivato», ma tra le scelte ci va l'arrivo
@@ -253,14 +257,15 @@ export function capisci(frase, stato, { modo = null } = {}) {
   // cartello di un CARICO). Con l'hub o un cliente nominati non si capisce proprio. «Ho fatto trenta ROCCHE» resta un carico.
   const caricoDetto = caricoComeVerbo(testo);                              // (testi.js: non «il carico dell'hub», non «ho prodotto»)
   if (famiglia === 'carico' && m === 'filato' && !caricoDetto)
-    return versoFuori ? { tipo: 'non_capito', voluto: true } : { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita };
+    return versoFuori ? { tipo: 'non_capito', voluto: true } : { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, perRegola: true };
   // «ho preso due box di nocciola dal corriere»: preso DAL corriere è merce arrivata, non un prelievo dal magazzino. Si chiede.
   // (anche «ho preso in consegna due box»; non «dal bancale», che sta in magazzino)
   if (famiglia === 'prelievo' && DAL_CORRIERE.test(t))
     return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, arrivo: true, fornitori: fornitoriDetti(testo, filati) };
   // «ho caricato il carrello con tre box», «tre box caricati sul camion per l'hub»: non è detto che entrino in magazzino. Si chiede.
-  if (famiglia === 'carico' && m === 'filato' && /\b(carrello|carrelli|camion|furgone|furgoncino|muletto|pedana)\b/.test(t))
-    return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita };
+  // Lo stesso se il filato caricato è «per l'hub» o per un cliente: lì il filato esce, non entra («ho caricato tre box di nero per l'hub»).
+  if (famiglia === 'carico' && m === 'filato' && (/\b(carrello|carrelli|camion|furgone|furgoncino|muletto|pedana)\b/.test(t) || versoFuori))
+    return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, perRegola: true };
   const op = OP[famiglia](m);
   // UN PULSANTE GRANDE È PREMUTO E LA FRASE DICE UN CARICO, CHE È UN'ALTRA OPERAZIONE: non scelgo io quale delle due. Chiedo. (Dalla
   // quattordicesima alla diciassettesima passata il difetto grave è stato ogni volta questo: il cartello di un CARICO col pulsante di

@@ -34,7 +34,7 @@ import { capisci } from './capisci.js';
 import { valuta, arrivo as controllaArrivo, conScelta, daFuori, ordiniInArrivo, nomePF, nomeMP, LIMITI } from './controlli.js';
 import { nuovaChiave } from './azioni.js';
 import { cosaStaFinendo, cosaProdurre, cosaDeveArrivare, scheda } from './fotografia.js';
-import { norm, leggiFrase, classeUnita, scaffale as leggiScaffale, numero as numeroDa, cifrePartita, dataBreve, oraBreve } from './testi.js';
+import { norm, leggiFrase, classeUnita, scaffale as leggiScaffale, numero as numeroDa, cifrePartita, dataBreve, oraBreve, operazioneDetta } from './testi.js';
 import { paroleNonSentite, prodottiDetti, filatiDetti, fornitoriDetti } from './nomi.js';
 import { GUIDA } from './guida.js';
 
@@ -42,6 +42,17 @@ const maiuscole = s => String(s ?? '').toLowerCase().replace(/(^|[\s(\-'])([a-z�
 const alfabetico = (a, b) => String(a).localeCompare(String(b), 'it', { numeric: true });
 const senzaZeri = c => String(c ?? '').replace(/^0+(?=\d)/, '');
 const cifreDi = s => (String(s ?? '').match(/\d+/g) ?? []).map(senzaZeri);
+// Le cose del magazzino che questa schermata non fa, e dove si fanno (le stesse chiavi dell'elenco chiuso dato all'AI: server/src/istruzioni.mjs)
+const ALTROVE = {
+  catalogo: 'Un articolo da qui non si crea e non si cambia. Si fa dall\'app di sempre, nel Catalogo: lo può fare solo Giovanni.',
+  prodotto_finito: 'Questo da qui non si fa. Aggiungere a mano un prodotto, spostare le rocche di scaffale o togliere una riga si fa dall\'app di sempre, nel Prodotto finito.',
+  produzione: 'Gli ordini dell\'hub da qui non si fanno. Si preparano col palmare, oppure dall\'app di sempre nella Produzione.',
+  alert: 'Gli avvisi da qui non si toccano. Si mettono e si tolgono dall\'app di sempre, negli Alert.',
+  bacheca: 'La bacheca da qui non si usa. I messaggi si scrivono e si leggono dall\'app di sempre, nella Bacheca.',
+  fornitori: 'I fornitori da qui non si toccano. Si aggiungono e si cambiano dall\'app di sempre, nei Fornitori.',
+  correzione: 'Una quantità da qui non si corregge. Se è l\'ultima cosa che hai fatto qui, tocca «Annulla» in basso; altrimenti si corregge dall\'app di sempre.',
+  altro: 'Questo da qui non si fa. Qui posso caricare rocche, prendere e caricare filato, segnare merce arrivata e ordini, stampare etichette e rispondere a domande sul magazzino.',
+};
 const NOME_OP = { carico_rocche: '📦 Caricare rocche', etichette: '🏷️ Etichette', prelievo_filato: '🧵 Prendo filato', carico_filato: 'Carico filato', ordine_filato: 'Ho fatto un ordine' };
 // come si dice un'operazione quando la propone l'AI («Ho capito che vuoi caricare rocche. È giusto?»)
 const VUOI = { carico_rocche: 'caricare rocche', etichette: 'stampare le etichette', prelievo_filato: 'prendere filato', carico_filato: 'caricare filato in magazzino', ordine_filato: 'segnare un ordine che hai fatto', arrivo: 'segnare merce arrivata' };
@@ -76,6 +87,9 @@ function gettoni(testo) {
   const parole = norm(testo).split(' ').filter(t => t && !/^\d+$/.test(t) && numeroDa(t) === null && !VUOTE.has(t)).map(suona);
   return [...new Set([...parole, ...numeri])];
 }
+// Il carico di filato, quando la domanda è «quale operazione?», si sceglie solo col tocco (dal giro dopo la diciottesima passata): a voce
+// non ci si arriva, e una risposta che andrebbe bene anche per lui («filato» con «Prendo filato» e «Carico filato») non sceglie l'altra.
+const CARICO_A_TOCCO = { soloTocco: true, caricoATocco: true };
 // davanti al cartello: una correzione del numero è una frase fatta SOLO di queste parole, del numero e della sua unità
 // («no, erano cinquanta», «anzi quaranta rocche»). Con qualunque altra parola (un verbo, «il», «tra», «settimane») si chiede.
 const PAROLE_CORREZIONE = new Set(['no', 'anzi', 'invece', 'pero', 'erano', 'era', 'sono', 'ne', 'e', 'facciamo', 'metti', 'scusa', 'volevo', 'dire', 'un', 'una']);
@@ -346,6 +360,9 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   // senzaOrdine: ha già detto che quel filato lo carica a parte, fuori dall'ordine in arrivo
   function vai(proposta, senzaOrdine = false) {
     const e = valuta(proposta, S());
+    // L'operazione che si sta facendo è quella della proposta arrivata fin qui: le frasi dopo senza un loro verbo («no, il verde») parlano
+    // di QUESTA operazione, non di quella del pulsante premuto prima.
+    if (modo && ['conferma', 'numero', 'scaffale', 'partita'].includes(e.esito) && NOME_OP[e.proposta?.op] && e.proposta.op !== modo) modo = e.proposta.op;
     switch (e.esito) {
       case 'conferma': {
         const mostra = () => cartello(e, { seMolto: () => vai(conScelta(e.proposta, { sicuro: true }), true), frase: e.proposta.frase ?? '',
@@ -360,7 +377,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       }
       case 'scegli': {
         const mostra = () => {
-          const r = scelte(e.domanda, e.sotto ?? '', e.opzioni.map(o => ({ testo: o.testo, sotto: o.sotto, fn: () => vai(o.proposta) })));
+          const diOperazione = new Set(e.opzioni.map(o => o.proposta?.op)).size > 1;       // la domanda è «quale operazione?»: lì il carico di filato si tocca
+          const r = scelte(e.domanda, e.sotto ?? '', e.opzioni.map(o => ({ testo: o.testo, sotto: o.sotto, fn: () => vai(o.proposta), ...(diOperazione && o.proposta?.op === 'carico_filato' ? CARICO_A_TOCCO : {}) })));
           attesa.proposta = proposta;                // serve se dice uno scaffale che non è tra le scelte
           return r;
         };
@@ -407,6 +425,15 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     // resta mai ferma ad aspettare l'AI
     const tetto = new Promise(fatto => { timer = setTimeout(() => fatto(null), attesaAI); });
     try { r = await Promise.race([Promise.resolve().then(() => ai(testo, S(), adesso())), tetto]); } catch { /* resta null: si fa come senza */ } finally { clearTimeout(timer); occupato = false; }
+    // UNA COSA CHE QUESTA SCHERMATA NON FA («voglio aggiungere un articolo», «scrivi in bacheca…»): l'AI dice solo A QUALE PARTE del
+    // programma appartiene, scegliendo da un elenco chiuso; la frase è del programma (ALTROVE), quindi si può anche dire a voce. Invece di
+    // «Non ho capito» lui sa che da qui non si fa, e dove si fa. Non per un nome non riconosciuto: lì so già cosa vuole fare.
+    // (la parte si cerca solo tra le voci scritte qui: «constructor», «__proto__» non sono voci)
+    if (r?.tipo === 'altrove' && cosa !== 'nome' && typeof r.dove === 'string' && Object.hasOwn(ALTROVE, r.dove)) {
+      nuova(); modo = null;
+      return scena({ tipo: 'scelte', dire: ALTROVE[r.dove], sotto: 'Non ho registrato niente. Per andare all\'app di sempre tocca «Menu» in alto.', sentito: testo, pulsanti: [casaP()] });
+    }
+    if (cosa === 'altrove') return altrimenti();                             // lì dell'AI vale solo «altrove»: per tutto il resto resta la domanda del programma
     if (!r || (r.tipo !== 'operazione' && r.tipo !== 'risposta')) return altrimenti();
     if (r.tipo === 'risposta') {
       // Il testo dell'AI si usa solo per rispondere a una DOMANDA. Se lui non ha fatto una domanda (una frase non capita, un nome non
@@ -479,7 +506,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const si = () => (c.molto ? seMolto() : registra(e, chiave, storico(frase)));
     const no = seNo ?? (() => inizio('Va bene, non registro niente.', 'Dimmi di nuovo cosa vuoi fare.'));
     attesa = { tipo: 'conferma', si, no, correggi, arrivo, lista, op: e.proposta?.op ?? null, unita: c.unita, quanti: c.quanti ?? null, vietati: numeriVietati(e) };
-    return scena({ tipo: 'cartello', dire: c.dire, sotto: c.sotto ?? '', cartello: c,
+    const aTocco = e.proposta?.op === 'carico_filato';
+    return scena({ tipo: 'cartello', dire: aTocco ? `${c.dire} Se è giusto tocca il SÌ sullo schermo.` : c.dire, sotto: aTocco ? 'Il carico di filato si conferma col tocco.' : (c.sotto ?? ''), cartello: c,
       pulsanti: [P(c.molto ? 'Sì, sono sicuro' : 'SÌ, CONFERMO', si, { stile: 'si' }), P('NO, SBAGLIATO', no, { stile: 'no' })] });
   }
   function testoUltima(e) {
@@ -1067,7 +1095,11 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const stessi = [...(corrente?.pulsanti ?? []), ...(corrente?.tasti ?? []), ...(corrente?.domande ?? [])].filter(b => !b.soloTocco && norm(b.testo) === detto);
     // …ma non il pulsante di CONFERMA quando la frase di prima non è stata capita («sì, confermo», «sì, annulla», «sì è arrivato
     // tutto»): lì il Sì si tocca, come per il «sì» semplice. La frase prosegue, e più sotto trova la risposta giusta.
-    const confermaBloccata = !!attesa?.nonCapita && stessi.length === 1 && !!attesa.si && passi[stessi[0].id] === attesa.si;
+    // IL CARICO DI FILATO SI SCEGLIE E SI CONFERMA SOLO COL TOCCO (dalla diciottesima passata). È un'operazione rara (il filato entra
+    // quasi sempre da un arrivo) e fa salire la giacenza: per cinque passate di fila il difetto grave è stato una strada nuova, a voce,
+    // verso questo cartello. Così, da qualunque frase ci si arrivi, senza guardare lo schermo e toccare non si scrive.
+    const filatoATocco = attesa?.tipo === 'conferma' && attesa.op === 'carico_filato';
+    const confermaBloccata = (!!attesa?.nonCapita || filatoATocco) && stessi.length === 1 && !!attesa.si && passi[stessi[0].id] === attesa.si;
     if (detto && stessi.length === 1 && passi[stessi[0].id] && !confermaBloccata) return passi[stessi[0].id]();
     const c = capisci(testo, S(), { modo });
     // Con qualcosa di aperto che non è un elenco di scelte (un cartello, una domanda «quanti?», la lista di un arrivo) per questa frase
@@ -1097,6 +1129,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // (vale per ogni modo di dire sì: «sì», «sì, confermo», le parole del pulsante, «sì, sono trenta»)
         if (a.nonCapita && (c.tipo === 'si' || confermaBloccata || siConLaQuantita(testo, a)))
           return ripeti('La frase di prima non l\'ho capita: non ho cambiato niente.', corrente.tipo === 'cartello' ? 'Se quello che vedi è giusto tocca SÌ sullo schermo, altrimenti tocca NO.' : 'Tocca una delle scelte sullo schermo.');
+        if (filatoATocco && (c.tipo === 'si' || confermaBloccata || siConLaQuantita(testo, a)))
+          return ripeti('Il carico di filato si conferma col tocco.', 'Guarda il cartello: se è giusto tocca SÌ sullo schermo, altrimenti tocca NO.');
         if (c.tipo === 'si' || c.tipo === 'no') return c.tipo === 'si' ? a.si() : a.no();
         if (c.tipo === 'domanda' && c.quale === 'altro') return ripeti(toccaSiONo());          // «va bene?», «giusto?»: sta chiedendo a me, e la risposta è sullo schermo
         if (siConLaQuantita(testo, a)) return a.si();
@@ -1113,7 +1147,9 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         } else if (leggiFrase(testo).numeri.length && !comando(c)) return nonCapita('Non ho capito.', toccaSiONo());
         // nomina un prodotto o un filato senza dire cosa farne («no, il limone»): davanti a un cartello è la stessa operazione
         // su un'altra cosa; dove l'operazione non c'è (un annullo, le etichette) resta tutto com'è
-        if (c.tipo === 'cosa_fare' && !c.voci) {
+        // (non quando la domanda nasce da una regola che ha letto il verbo e non si fida: «ho fatto tre box di verde», «ho caricato il
+        //  carrello…», «ho preso… dal corriere», «mi hanno portato…». Lì si chiede anche davanti a un cartello.)
+        if (c.tipo === 'cosa_fare' && !c.voci && !c.arrivo && !c.perRegola) {
           if (a.op && NOME_OP[a.op]) { detti = []; return vai(base(a.op, testo, c.quantita)); }
           return nonCapita('Non ho capito.', toccaSiONo());
         }
@@ -1180,6 +1216,14 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // (si guardano le parole che contano: «il filato», «è filato» valgono come «filato»)
         const utile = norm(testo).split(' ').filter(x => x && !/^(il|la|lo|l|i|le|gli|e|un|una|del|della|di|quello|quella)$/.test(x)).join(' ');
         if (!o && utile && a.opzioni.filter(x => (norm(x.testo) + ' ').startsWith(utile + ' ')).length > 1) return ripeti('Tocca una delle scelte.');
+        // Tra le scelte c'è il carico di filato, che si sceglie solo col tocco.
+        // Le parole dette vanno bene ANCHE per lui («filato» con «Prendo filato» e «Carico filato», «il filato» con «Filato che prendo»
+        // e «Filato che carico»): non scelgo io l'altra voce, si tocca.
+        const g = gettoni(testo), ancheIlCarico = g.length > 0 && a.opzioni.some(x => x.caricoATocco && g.every(k => gettoni(x.testo).includes(k)));
+        if (o && !o.scaffaleNonTraLeScelte && ancheIlCarico) return ripeti('Tocca una delle scelte.');
+        // Le parole dette vanno bene solo per lui («in magazzino» con «Li carico in magazzino»), o la frase parla di un carico: lo dico,
+        // e la domanda resta (non la prendo per una frase nuova).
+        if (!o && (ancheIlCarico || (/\bcaric/.test(norm(testo)) && a.opzioni.some(x => x.caricoATocco)))) return ripeti('Il carico di filato si sceglie col tocco.', 'Tocca una delle scelte sullo schermo.');
         if (o?.scaffaleNonTraLeScelte) return a.proposta ? consumata(() => vai(conScelta(a.proposta, { scaffale: o.scaffaleNonTraLeScelte })))
           : ripeti(`${o.scaffaleNonTraLeScelte} non è tra le scelte.`, 'Tocca una delle scelte.');
         if (o) return consumata(o.fn);
@@ -1189,7 +1233,10 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         const risposta = a.soggetto ? senzaSoggetto(testo, a.soggetto) : testo, eNuova = () => nominaQualcosa(risposta);
         // «tutti», «sono arrivati tutti»: vale il numero del pulsante «Tutti e N», solo se la frase è tutta lì
         if (a.tutti != null && DICE_TUTTI.test(norm(risposta))) return consumata(() => a.ok(a.tutti));
-        const n = numeroDetto(risposta, a.unita);
+        // (il verbo di un'altra operazione non è una parola di contorno: «Prendo filato» → «carico tre box» non è «tre»)
+        const FAMIGLIA_DI = { carico_rocche: 'carico', carico_filato: 'carico', prelievo_filato: 'prelievo', etichette: 'etichette', ordine_filato: 'ordine' };
+        const altraOperazione = !!modo && modo !== 'etichette' && !a.soggetto && operazioneDetta(risposta).famiglie.some(f => f !== FAMIGLIA_DI[modo]);   // (le etichette non toccano il magazzino: «carico trenta rocche» a «Quante etichette?» sono trenta etichette)
+        const n = altraOperazione ? null : numeroDetto(risposta, a.unita);
         if (Number.isInteger(n)) return consumata(() => a.ok(n));
         // Non è il numero. Dalla domanda escono solo i comandi veri (indietro, aiuto, annulla, una domanda) e una frase che nomina un
         // prodotto o un filato (un'operazione nuova). Tutto il resto resta qui, col prodotto già scelto: con un pulsante grande
@@ -1282,7 +1329,12 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
           ...(c.materia === 'rocche' ? ['carico_rocche', 'etichette'] : c.materia === 'filato' ? ['prelievo_filato', 'carico_filato', 'ordine_filato']
             : ['carico_rocche', 'etichette', 'prelievo_filato', 'ordine_filato']).map(op => ({ op, testo: NOME_OP[op] }))];
         const fai = v => (v.op === 'niente' ? lasciaStare() : v.op === 'arrivo' ? flussoArrivo(null, c.frase, c.fornitori ?? []) : vai(base(v.op, c.frase, c.quantita)));
-        return scelte(c.domanda ?? 'Cosa devo fare?', `Ho sentito: «${testo}»`, voci.map(v => ({ testo: v.testo, sotto: v.sotto, fn: () => fai(v) })));
+        const chiedi = () => scelte(c.domanda ?? 'Cosa devo fare?', `Ho sentito: «${testo}»`, voci.map(v => ({ testo: v.testo, sotto: v.sotto, fn: () => fai(v), ...(v.op === 'carico_filato' ? CARICO_A_TOCCO : {}) })));
+        // La frase nomina un prodotto o un filato ma chiede una cosa che non conosco («sposta le rocche del verde», «metti un avviso sul
+        // nero», «crea un articolo…»): prima di proporre le mie operazioni sento se è una cosa che qui non si fa. Dell'AI qui vale SOLO
+        // «altrove» (la frase la scrive il programma); per ogni altra risposta, o senza AI, resta la domanda di sempre.
+        if (!a && !c.voci && !c.perRegola && !c.arrivo && parolaSconosciuta(testo)) return conAI(testo, 'altrove', chiedi);
+        return chiedi();
       }
       default: {
         if (a) return ripeti('Non ho capito.', 'Riprova con altre parole, oppure tocca una delle scelte.');

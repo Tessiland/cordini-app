@@ -221,8 +221,10 @@ const haProdotto = (w, i) => /^prodott[oai]$/.test(w[i]) && /^(ho|abbiamo|ha|han
 // solo verbo («caricato», «caricare», «caricami», «aggiungo») valgono dovunque. È un elenco di forme AMMESSE, non di parole che fermano:
 // quattro passate di fila il difetto grave è stato un «carico» nome letto come verbo. Vale alla fonte (operazioneDetta), così tutte le
 // regole che vengono dopo leggono la stessa cosa.
-const PRIMA_DEL_VERBO = new Set(['io', 'lo', 'li', 'la', 'le', 'ne', 'ci', 'poi', 'ora', 'adesso', 'allora', 'ecco', 'e', 'anche', 'quindi', 'che', 'oggi', 'stamattina', 'si', 'ok']);
-const caricoInPosizione = (w, i) => /^(carico|carica)$/.test(w[i]) && (i === 0 || PRIMA_DEL_VERBO.has(w[i - 1]));
+const PRIMA_DEL_VERBO = new Set(['io', 'lo', 'li', 'la', 'le', 'ne', 'ci', 'poi', 'ora', 'adesso', 'allora', 'ecco', 'anche', 'quindi', 'oggi', 'stamattina', 'si', 'ok']);   // (non «e» e «che»: «è carico», «che carico è?»)
+// (e non quando dopo viene un aggettivo, che ne fa un nome: «oggi carico pesante», «carico completo»)
+const DOPO_UN_NOME_CARICO = /^(pesant[ei]|gross[oi]|grand[ei]|piccol[oi]|legger[oi]|complet[oi]|pien[oi]|urgent[ei]|normal[ei]|doppi[oi]?|unic[oi]|solit[oi]|parzial[ei]|mist[oi]|inter[oi]|special[ei]|straordinari[oi]?|enorm[ei]|bell[oi]|brutt[oi])$/;
+const caricoInPosizione = (w, i) => /^(carico|carica)$/.test(w[i]) && (i === 0 || PRIMA_DEL_VERBO.has(w[i - 1])) && !DOPO_UN_NOME_CARICO.test(w[i + 1] ?? '');
 // dove sta, nella frase, il verbo del carico (-1 se non c'è). soloOra: solo le forme che dicono «lo faccio adesso» (non «caricato»)
 export function doveCaricoVerbo(w, soloOra = false) {
   return w.findIndex((x, i) => caricoInPosizione(w, i) || (soloOra ? /^(caricami|caricare|aggiungo)$/ : /^(caricato|caricata|caricati|caricate|caricare|caricami|aggiungo|aggiunto|aggiunta|aggiunte|aggiunti)$/).test(x));

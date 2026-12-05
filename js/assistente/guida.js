@@ -7,7 +7,7 @@ export const GUIDA = [
     testo: 'Tocca il microfono e parla, oppure scrivi nella riga in basso e premi Invio. Se preferisci, tocca i pulsanti grandi e segui le domande. Se il microfono storpia un nome e non lo riconosco, provo a capirlo e te lo chiedo: «Ho capito Thai Sublime Verde. È giusto?».',
     esempi: ['ho fatto quaranta rocche di thai sublime beige', 'prendo un box di nero Indorama'] },
   { ico: '✅', titolo: 'Registra solo dopo il tuo Sì',
-    testo: 'Prima di registrare ti mostra un cartello con quello che ha capito: prodotto, partita, scaffale e numero. Controlla e tocca SÌ. Se è sbagliato tocca NO e non succede niente.' },
+    testo: 'Prima di registrare ti mostra un cartello con quello che ha capito: prodotto, partita, scaffale e numero. Controlla e tocca SÌ, oppure dillo. Se è sbagliato tocca NO e non succede niente. Solo quando carichi del filato in magazzino a mano il SÌ va toccato sullo schermo: a voce non basta.' },
   { ico: '📦', titolo: 'Caricare rocche',
     testo: 'Dimmi il prodotto, il colore e quante rocche hai fatto. Se il colore ha più partite o più scaffali ti chiedo quale. Per una partita nuova di\' «partita nuova» e il suo numero; per un secondo scaffale di\' «in un altro scaffale».',
     esempi: ['carico trenta rocche tornado limone in un altro scaffale', 'carico 60 rocche thai sublime nero, partita nuova 30'] },
@@ -28,5 +28,5 @@ export const GUIDA = [
   { ico: '📱', titolo: 'Le rocche si prelevano col palmare',
     testo: 'Da qui le rocche si caricano soltanto. Per prelevarle si usa il palmare, che dice cosa prendere e in quale scaffale.' },
   { ico: '☰', titolo: 'Menu completo',
-    testo: 'In alto a destra apri l\'app di sempre, con tutto il resto: magazzino, ordini, produzione, catalogo.' },
+    testo: 'In alto a destra apri l\'app di sempre, con tutto il resto: magazzino, ordini, produzione, catalogo. Se mi chiedi una cosa che da qui non si fa (creare un articolo, spostare le rocche, correggere una quantità), te lo dico e ti dico dove si fa.' },
 ];

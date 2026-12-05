@@ -14,6 +14,8 @@ const radice = t => (t.length >= 5 ? t.replace(/[aeio]$/, '') : t);          // 
 const pezzi = testo => [...new Set(norm(testo).split(' ').filter(t => t.length > 1).map(t => suono(ALIAS[t] ?? t)).filter(Boolean))];
 const GENERICHE = new Set(['colore', 'colori'].map(suono));                     // parole comuni dentro qualche nome di tipo: da sole non dicono il tipo
 const pezziTipo = nome => pezzi(nome).filter(t => !GENERICHE.has(t));
+// le parole di un COLORE: come pezzi(), ma «e» e «o» restano («Bianco e Nero», «Sale e Pepe»), perché nella frase contano
+const pezziColore = testo => [...new Set(norm(testo).split(' ').filter(t => t.length > 1 || t === 'e' || t === 'o').map(t => suono(ALIAS[t] ?? t)).filter(Boolean))];
 
 function distanza(a, b) {                                   // quante lettere cambiano tra due parole
   if (Math.abs(a.length - b.length) > 2) return 9;
@@ -112,7 +114,7 @@ export function prodottiDetti(frase, righe) {
   const tutti = [...gruppi.values()];
   const migliorTipo = Math.max(0, ...tutti.map(g => tipo(g.nome).punti));
 
-  let colorati = tutti.map(g => ({ g, c: pezzi(g.colore) })).filter(x => x.c.length && A.coloreIntero(x.c));
+  let colorati = tutti.map(g => ({ g, c: pezziColore(g.colore) })).filter(x => x.c.length && A.coloreIntero(x.c));
   const coloreDetto = colorati.length > 0;
   if (coloreDetto) {
     const piuPreciso = Math.max(...colorati.map(x => x.c.length));          // «beige oro» è il Beige Oro, non il Beige
@@ -125,7 +127,7 @@ export function prodottiDetti(frase, righe) {
   let scelti = colorati.filter(g => tipo(g.nome).punti === meglio);
   if (meglio > 0 && scelti.some(g => tipo(g.nome).intero)) scelti = scelti.filter(g => tipo(g.nome).intero);   // «tai vanity» è il Vanity, non il Vanity Sfumato
   // (un colore di più parole riconosciuto solo all'incontrario è un dubbio: «Ho capito X. È giusto?»)
-  const alContrario = coloreDetto && scelti.some(g => { const c = pezzi(g.colore); return c.length > 1 && !A.coloreInOrdine(c); });
+  const alContrario = coloreDetto && scelti.some(g => { const c = pezziColore(g.colore); return c.length > 1 && !A.coloreInOrdine(c); });
   return { prodotti: scelti, dubbio: migliorTipo > meglio || alContrario, coloreDetto };
 }
 

@@ -67,6 +67,7 @@ const HA_FATTO_LEI = /\b(ho|abbiamo) (gia |appena |ora |adesso )?(registrat|cari
 //  punti in mezzo, ed entro tre parole: «Non preoccuparti, il carico è registrato» non passa. Se il PRIMO participio del pezzo è negato
 //  così, il pezzo è una frase negativa e passa tutto («non è segnato chi ha fatto i prelievi»). «senza» salva solo davanti a una cosa del
 //  magazzino: «segnato senza ricetta», non «registrato senza problemi».)
+const DOVE = new Set(['catalogo', 'prodotto_finito', 'produzione', 'alert', 'bacheca', 'fornitori', 'correzione', 'altro']);
 const NEGATO = /\b(non|mai|nessun[oa]?|niente|nulla)\b(?: [a-z]+){0,3}$/;
 const SENZA_COSA = /^senza (la |il |lo |l |una |un )?(ricetta|partita|scaffale|codice|descrizione|colore|ubicazione|soglia|fornitore|filato|data)\b/;
 const pezzoSicuro = pezzo => {
@@ -77,13 +78,17 @@ const pezzoSicuro = pezzo => {
   if (!trovati.length) return true;
   trovati.sort((a, b) => a.index - b.index);
   const primo = trovati[0];
-  if (NEGATO.test(t.slice(0, primo.index).trim())) return true;                // il pezzo è una frase negativa
+  // («nessun problema col carico registrato», «non manca nulla nel carico registrato»: lì la negazione nega un'altra cosa)
+  const prima = t.slice(0, primo.index).trim();
+  if (NEGATO.test(prima) && !/\b(nessun[oa]?|niente|nulla|non) (c e |ci sono |e |ho |hai |abbiamo )?(alcun |nessun |un |una )?(problem[ai]|error[ei]|paura|dubbi[oa]?|bisogno|preoccup[a-z]*|difficolta)\b|\bmanca(no)?\b/.test(prima)) return true;   // il pezzo è una frase negativa
+  // («carico registrato senza la ricetta» dice che un'operazione è stata fatta: «senza» salva lo stato di un prodotto, non un'operazione)
+  if (/\b(carico|carichi|prelievo|prelievi|ordine|ordini|operazion[ei]|moviment[oi]|arrivo|arrivi|stampa|rettific[a-z]+)\b/.test(t.slice(0, trovati[trovati.length - 1].index))) return false;
   return trovati.every(m => SENZA_COSA.test(t.slice(m.index + m[0].length).trim()));
 };
 const fraseSicura = s => {
   if (!norm(s)) return false;
   if (haNumeri(s) || HA_FATTO_LEI.test(norm(s))) return false;
-  return String(s).split(/[,;:]/).every(pezzoSicuro);
+  return String(s).split(/[,;:]|\s+(?:e|ed|ma|pero|però|mentre|invece|anzi)\s+/i).every(pezzoSicuro);
 };
 const notaScritta = frase => {
   const pezzi = String(frase).split(/(?<=[.!?;])\s+/).map(s => s.trim()).filter(Boolean);
@@ -134,6 +139,9 @@ export function leggiEsito(esito, quadro, stato, adesso = Date.now()) {
       quantita: Number.isInteger(esito.quantita) && esito.quantita > 0 ? esito.quantita : null,
     } };
   }
+
+  // una cosa che questa schermata non fa: dell'AI si prende solo la parte del programma, da un elenco chiuso (la frase la scrive dialogo.js)
+  if (esito.tipo === 'altrove') return DOVE.has(esito.dove) ? { tipo: 'altrove', dove: esito.dove } : niente('non_capito');
 
   if (esito.tipo === 'risposta') {
     const frase = typeof esito.risposta === 'string' ? esito.risposta.replace(/[*_#`<>|«»“”"]/g, '').replace(/\s+/g, ' ').trim() : '';
