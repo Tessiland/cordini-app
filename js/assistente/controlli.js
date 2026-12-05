@@ -139,7 +139,8 @@ const ripetuto = (p, m, cosa) => scegli(`Hai già ${cosa} alle ${oraBreve(m.time
   { testo: 'No, è quello di prima', sotto: 'non registro niente', proposta: { op: 'niente' } }]);
 
 // ── Esiti
-const scegli = (domanda, opzioni, sotto) => ({ esito: 'scegli', domanda, sotto, opzioni });
+// cosa: 'prodotto' quando la scelta nasce da un nome di prodotto detto a metà o storpiato (lì la conversazione può chiedere all'AI)
+const scegli = (domanda, opzioni, sotto, cosa) => ({ esito: 'scegli', domanda, sotto, opzioni, ...(cosa ? { cosa } : {}) });
 const rifiuto = (dire, sotto, motivo = 'numero', unita = null) => ({ esito: 'rifiuto', dire, sotto, motivo, unita });   // motivo 'numero': basta cambiare il numero (unita: di cosa)
 const niente = { op: 'niente' };
 
@@ -244,12 +245,21 @@ function ilProdotto(p, stato) {
       { testo: `Sì, ${nomePF(lista[0])}`, proposta: scelta(lista[0]) },
       { testo: 'No', sotto: 'ridimmelo, oppure cercalo nell\'elenco', proposta: niente }]) };
   }
+  // L'AI RESTRINGE (dal 05/12): la frase nomina più prodotti che conosco («tai sublaim verdone» → tutti i Thai) e tra QUESTI l'AI ne
+  // indica uno solo. Non lo do per buono: lo chiedo. Col No si torna all'elenco di sempre. Un prodotto fuori dai miei non conta.
+  const indicati = lista.filter(g => dellAI.has(chiave(g)));
+  // (solo se la conversazione ha chiamato l'AI apposta per questo, perché nella frase c'era una parola che non conosco: p._restringi.
+  //  Con «di nero» e due prodotti neri l'AI non ha modo di sapere quale: lì resta l'elenco, con la sua proposta in cima.)
+  if (p._restringi && indicati.length === 1 && !S.tipo && !S.senzaAI)
+    return { fermo: scegli(`Ho capito ${nomePF(indicati[0])}. È giusto?`, [
+      { testo: `Sì, ${nomePF(indicati[0])}`, proposta: scelta(indicati[0]) },
+      { testo: 'No', sotto: 'ti faccio vedere l\'elenco', proposta: conScelta(p, { senzaAI: true }) }]) };
   const tipi = unici(lista.map(g => g.nome));
   if (tipi.length > 1) return { fermo: scegli('Quale prodotto?', tipi.map(t => {
     const suoi = lista.filter(g => g.nome === t);
     return suoi.length === 1 ? { testo: nomePF(suoi[0]), proposta: scelta(suoi[0]) } : { testo: t, sotto: `${suoi.length} colori`, proposta: conScelta(p, { tipo: t }) };
-  })) };
-  return { fermo: scegli(`${tipi[0]}: quale colore?`, lista.map(g => ({ testo: g.colore, proposta: scelta(g) }))) };
+  }), undefined, S.tipo || S.senzaAI ? undefined : 'prodotto') };
+  return { fermo: scegli(`${tipi[0]}: quale colore?`, lista.map(g => ({ testo: g.colore, proposta: scelta(g) })), undefined, S.tipo || S.senzaAI ? undefined : 'prodotto') };
 }
 
 // ── Dalla proposta a UNA riga (o a una riga da creare), chiedendo ogni volta che serve.
@@ -419,6 +429,7 @@ function unFilato(p, stato, domanda) {
   const opzione = m => ({ testo: nomeMP(m), sotto: `codice ${m.codice ?? '—'} · in magazzino ${m.quantitaDisponibile ?? 0} box${m.congelato ? ' · congelato' : ''}`, proposta: conScelta(p, { idMP: m.id }) });
   const letti = p.frase ? filatiDetti(p.frase, stato.prodotti) : [];
   if (letti.length === 1) return { mp: letti[0] };
+  // (per i filati l'AI NON restringe: più filati con lo stesso nome sono di fornitori diversi, e tra quelli non ha modo di sapere. Si chiede.)
   if (letti.length > 1) return { fermo: scegli(domanda, [...letti.filter(m => ids.has(m.id)), ...letti.filter(m => !ids.has(m.id))].map(opzione)) };
   if (!dellAI.length) return { fermo: { esito: 'non_trovato', cosa: 'filato' } };
   const nomi = new Set(dellAI.map(m => norm(m.nome)));

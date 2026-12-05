@@ -54,6 +54,21 @@ const DICE_FATTO = /\b(fatto|fatta|registrat[oaie]|segnat[oaie]|salvat[oaie]|ann
 const DI_LUI = /\b(hai|avete) (gia |appena |poi )?(caricat|prelevat|pres|ordinat|mess)[oaie]\b/g;
 const PARTICIPI = /\b(caricat[oaie]|prelevat[oaie]|ordinat[oaie]|scaricat[oaie])\b/;
 const diceFatto = frase => { const t = norm(frase).replace(DI_LUI, ' '); return DICE_FATTO.test(t) || PARTICIPI.test(t); };
+// LA NOTA SCRITTA (dal 05/12, Giovanni: «mostrare sempre scritta la nota dell'AI»). Non si legge mai a voce e sta sotto «Non ho
+// registrato niente: è solo una risposta». Per questo il filtro è più largo di quello qui sopra: non passano i numeri (li dà solo il
+// programma) e le frasi in cui l'AI dice che LEI, o il programma, ha fatto qualcosa. «Il prodotto segnato senza ricetta», «non risulta
+// nessun carico registrato» passano: parlano del magazzino, non di una cosa appena fatta.
+const HA_FATTO_LEI = /\b(ho|abbiamo) (gia |appena |ora |adesso )?(registrat|caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt|fatt|segnat|salvat|annullat|stampat|aggiunt|tolt|sistemat|inserit|aggiornat)|\b(e stat[oa]|sono stat[ie]) (gia |appena |ora |adesso )?(registrat|caricat|prelevat|ordinat|salvat|annullat|stampat|aggiunt|inserit|aggiornat|sistemat)|\bbuon fine\b|\boperazione (completat|eseguit|riuscit|effettuat)[oaie]\b|\bentrat[oaie] in magazzino\b|^(ok|okay|fatto|fatta|sistemat[oaie]|registrat[oaie]|caricat[oaie]|perfetto)\b/;
+// (non passano nemmeno «hai registrato / salvato / annullato / stampato…», che a lui suonano come «è stato registrato», e le frasi di
+//  poche parole fatte di un participio: «Carico registrato.», «Etichette stampate.», «Rocche sistemate al loro posto.»)
+const FATTO_CORTO = /\b(registrat|caricat|scaricat|stampat|annullat|salvat|prelevat|ordinat|sistemat|inserit|aggiornat|aggiunt|tolt|fatt)[oaie]\b/;
+const HAI_REGISTRATO = /\b(hai|avete) (gia |appena |ora |adesso )?(registrat|salvat|annullat|stampat|segnat|inserit|aggiornat)/;
+const notaScritta = frase => {
+  const t = norm(frase);
+  if (haNumeri(frase) || HA_FATTO_LEI.test(t) || HAI_REGISTRATO.test(t)) return '';
+  const corte = String(frase).split(/[.!?;:]+/).map(norm).filter(Boolean).some(s => s.split(' ').length <= 5 && FATTO_CORTO.test(s));
+  return corte ? '' : frase;
+};
 
 // Le prime tre cose citate, lette dal programma. Per le rocche si legge il TOTALE del prodotto (tutte le sue righe), non la riga
 // citata: l'AI può citare uno scaffale solo, e «60 rocche» detto del prodotto sarebbe falso quando in tutto sono 210.
@@ -106,11 +121,12 @@ export function leggiEsito(esito, quadro, stato, adesso = Date.now()) {
     const sigle = lista(esito.schede).filter(cosa).slice(0, MASSIMO.schede);
     const elenco = sigle.map(s => scheda(cosa(s).tipo, cosa(s).id, stato, adesso)).filter(Boolean);
     const siPuoDire = !haNumeri(frase) && !diceFatto(frase);
-    if (!siPuoDire && !elenco.length) return niente(haNumeri(frase) ? 'numeri' : 'fatto');
+    const nota = notaScritta(frase);
+    if (!siPuoDire && !nota && !elenco.length) return niente(haNumeri(frase) ? 'numeri' : 'fatto');
     // i numeri li legge il programma dalle schede (le prime tre): sono quelli del magazzino
     const lettura = leggiSchede(sigle, quadro, stato, adesso);
     const dire = [siPuoDire ? frase : 'Ecco cosa c\'è nel programma.', lettura].filter(Boolean).join(' ');
-    return { tipo: 'risposta', dire, frase: siPuoDire ? frase : '', lettura, elenco, taciuta: !siPuoDire };
+    return { tipo: 'risposta', dire, frase: siPuoDire ? frase : '', nota, lettura, elenco, taciuta: !siPuoDire };
   }
 
   return niente(esito.tipo === 'non_capito' ? 'non_capito' : 'forma');

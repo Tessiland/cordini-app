@@ -98,15 +98,15 @@ const PAROLE_ARRIVO = new Set(['e', 'sono', 'arrivato', 'arrivata', 'arrivati', 
 // «Manca» attaccato a «niente / nulla / nessuno» vuol dire il contrario («manca niente», «niente manca») o non si capisce: non vale; e
 // «non manca», «non ci manca niente» non sono forme. (Per tre passate il difetto è stato una combinazione nuova di parole negative che
 // insieme dicevano «c'è»: per questo qui non si guarda più un insieme di parole, ma le forme. Tutto il resto resta sulla domanda.)
-const CONTORNO_NEGA = new Set(['il', 'la', 'lo', 'l', 'no', 'proprio', 'purtroppo', 'ancora', 'ora', 'adesso', 'per', 'del', 'della', 'di']);
+const CONTORNO_NEGA = new Set(['il', 'la', 'lo', 'l', 'proprio', 'purtroppo', 'ancora', 'ora', 'adesso', 'per', 'del', 'della', 'di']);   // («no» si toglie solo in testa: «manca? no» vuol dire il contrario)
 const FORME_NEGA = /^(?:(?:non (?:e|sono) arrivat[oaie](?: niente| nulla)?|non c e(?: niente| nulla)?|non ci sono|manca(?:no)?|niente|nulla|nessun[oa]?)(?: |$))+$/;
 // Le parole con cui si risponde alla domanda su una riga. Una frase fatta SOLO di queste, senza punto di domanda, parla di quella riga:
 // non è una domanda sul magazzino («non manca, c'è», «non c'è niente, manca» da sole sarebbero «cosa sta finendo?»). Se non è una delle
 // forme qui sopra, si resta sulla domanda.
-const PAROLE_DI_RIGA = new Set([...CONTORNO_NEGA, 'non', 'e', 'sono', 'c', 'ci', 'ne', 'arrivato', 'arrivata', 'arrivati', 'arrivate', 'manca', 'mancano', 'niente', 'nulla', 'nessuno', 'nessuna', 'nessun']);
+const PAROLE_DI_RIGA = new Set([...CONTORNO_NEGA, 'no', 'che', 'non', 'e', 'sono', 'c', 'ci', 'ne', 'arrivato', 'arrivata', 'arrivati', 'arrivate', 'manca', 'mancano', 'niente', 'nulla', 'nessuno', 'nessuna', 'nessun']);
 const soloParoleDiRiga = risposta => { const w = norm(risposta).split(' ').filter(Boolean); return w.length > 0 && w.every(x => PAROLE_DI_RIGA.has(x)); };
 function diceNonArrivata(risposta) {
-  const t = norm(risposta).split(' ').filter(x => x && !CONTORNO_NEGA.has(x)).join(' ');
+  const t = norm(risposta).split(' ').filter((x, i) => x && !CONTORNO_NEGA.has(x) && !(x === 'no' && i === 0)).join(' ');
   return !!t && FORME_NEGA.test(t) && !/\b(niente|nulla|nessun[oa]?) manca(no)?\b|\bmanca(no)? (niente|nulla|nessun[oa]?)\b/.test(t);
 }
 const TEMPO_ARRIVO = new Set(['oggi', 'adesso', 'ora', 'stamattina', 'stamani', 'ieri']);
@@ -325,6 +325,21 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     return r;
   }
 
+  // C'è nella frase una parola (di almeno quattro lettere) che il programma non conosce? Cioè che non è un numero, non è una delle parole
+  // di tutti i giorni di queste frasi, e non sta per intero nel nome o nel colore di un prodotto o nel nome di un filato. È il segno di
+  // un nome storpiato dal microfono («sublaim», «verdone», «gins»): lì vale la pena chiedere all'AI. Se sbaglia per eccesso costa solo
+  // due secondi; non decide niente.
+  const PAROLE_COMUNI = new Set(('ho abbiamo fatto fatta fatti fatte faccio carico caricato caricate caricare carica prendo preso prese presi prelevo stampa stampami stampare etichetta etichette rocca rocche box scatola scatole cartone cartoni '
+    + 'chilo chili della delle dello degli dalla dalle nella nelle sulla sulle alla alle questo questa quello quella oggi adesso stamattina ieri partita nuova scaffale filato cordino cordini prodotto colore tipo anche ancora altre altri altro altra '
+    + 'sono erano tutto tutti tutte tutta solo sola soli dentro sopra sotto prima dopo poi per favore piacere grazie allora ecco bene').split(' '));
+  const NUMERO_A_PAROLE = /^(\d+|zero|un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|(venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|cento|duecento|trecento|mille)[a-z]*)$/;
+  function parolaSconosciuta(frase) {
+    const note = new Set();
+    for (const r of attivi()) for (const x of norm(`${r.nome ?? ''} ${r.colore ?? ''}`).split(' ')) note.add(x);
+    for (const m of S().prodotti ?? []) for (const x of norm(`${m.nome ?? ''} ${m.idFornitore ?? ''}`).split(' ')) note.add(x);
+    return norm(frase).split(' ').some(x => x.length >= 4 && !NUMERO_A_PAROLE.test(x) && !PAROLE_COMUNI.has(x) && !note.has(x));
+  }
+
   // ── Dalla proposta alla scena: decide tutto valuta()
   // senzaOrdine: ha già detto che quel filato lo carica a parte, fuori dall'ordine in arrivo
   function vai(proposta, senzaOrdine = false) {
@@ -342,9 +357,21 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         return mostra();
       }
       case 'scegli': {
-        const r = scelte(e.domanda, e.sotto ?? '', e.opzioni.map(o => ({ testo: o.testo, sotto: o.sotto, fn: () => vai(o.proposta) })));
-        attesa.proposta = proposta;                  // serve se dice uno scaffale che non è tra le scelte
-        return r;
+        const mostra = () => {
+          const r = scelte(e.domanda, e.sotto ?? '', e.opzioni.map(o => ({ testo: o.testo, sotto: o.sotto, fn: () => vai(o.proposta) })));
+          attesa.proposta = proposta;                // serve se dice uno scaffale che non è tra le scelte
+          return r;
+        };
+        // Un nome detto a metà o storpiato («tai sublaim verdone» → tutti i Thai): prima di far scegliere da un elenco chiedo all'AI
+        // se ne riconosce uno. Può solo restringere tra quelli che ho già trovato io, e la scelta va confermata («Ho capito X. È
+        // giusto?», in controlli.js). Una volta sola per frase, e mai se lui ha già scelto qualcosa a tocchi.
+        const S0 = proposta._scelto ?? {};
+        // (e solo se nella frase c'è una parola che non conosco: con «ho fatto trenta rocche di sublime» il colore manca e basta, e
+        //  l'AI non avrebbe niente in più su cui decidere)
+        if (e.cosa && proposta.frase && !proposta._aiChiesta && !(proposta.candidatiPF?.length || proposta.candidatiMP?.length) && !S0.tipo && !S0.prodotto && !S0.idMP && !S0.idPF && !S0.senzaAI
+          && parolaSconosciuta(proposta.frase))
+          return conAI(proposta.frase, 'nome', mostra, { ...proposta, _restringi: true });
+        return mostra();
       }
       case 'numero':   return chiediNumero(e.domanda, n => vai(conScelta(e.proposta, { quantita: n })), e.unita ?? 'rocche');
       case 'scaffale': nuova(); attesa = { tipo: 'scaffale', ok: s => vai(conScelta(e.proposta, { scaffale: s })) };
@@ -387,11 +414,13 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       // A voce va solo testo del programma: cosa ha trovato, coi numeri letti dalle schede. La frase dell'AI, se passa i controlli di
       // ai.js, resta scritta in piccolo sotto; se nella domanda c'era un'operazione («ho messo trenta rocche…, va bene?») nemmeno quella.
       const elenco = Array.isArray(r.elenco) ? r.elenco : [], lettura = typeof r.lettura === 'string' ? r.lettura : '';
-      const scritta = !conVerbo && typeof r.frase === 'string' && r.frase ? `L'assistente dice: «${r.frase}»` : '';
+      // (dal 05/12 la nota scritta si mostra SEMPRE che c'è, anche quando nella domanda c'era un'operazione: è il solo posto dove lui
+      //  trova la risposta dell'AI. Passa da un filtro suo, notaScritta in ai.js, e non va mai alla voce.)
+      const scritta = typeof r.nota === 'string' && r.nota ? `L'assistente dice: «${r.nota}»` : '';
       if (!elenco.length && !scritta) return altrimenti();
       nuova(); modo = null;
-      const dire = conVerbo ? ['Non ho registrato niente: l\'ho presa per una domanda.', lettura].filter(Boolean).join(' ')
-        : elenco.length ? ['Ecco cosa ho trovato.', lettura].filter(Boolean).join(' ') : 'Su questo non ho numeri da leggerti. Guarda la nota scritta qui sotto.';
+      const testa = conVerbo ? 'Non ho registrato niente: l\'ho presa per una domanda.' : elenco.length ? 'Ecco cosa ho trovato.' : 'Su questo non ho numeri da leggerti.';
+      const dire = [testa, elenco.length ? lettura : 'Guarda la nota scritta qui sotto.'].filter(Boolean).join(' ');
       return scena({ tipo: 'elenco', dire, sotto: ['Non ho registrato niente: è solo una risposta.', scritta].filter(Boolean).join(' · '), elenco, pulsanti: [casaP()] });
     }
     if (cosa === 'domanda') return altrimenti();                             // una domanda non diventa mai un'operazione
@@ -399,7 +428,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     if (cosa === 'nome') {
       // l'operazione e il numero li ha già letti il programma dalla frase: dell'AI si prendono solo i candidati del tipo giusto
       const suoi = DI_ROCCHE.has(proposta.op) ? { candidatiPF: pf, candidatiMP: [] } : { candidatiPF: [], candidatiMP: mp };
-      return suoi.candidatiPF.length || suoi.candidatiMP.length ? vai({ ...proposta, ...suoi }) : altrimenti();
+      return suoi.candidatiPF.length || suoi.candidatiMP.length ? vai({ ...proposta, ...suoi, _aiChiesta: true }) : altrimenti();
     }
     // non avevo capito niente: anche l'operazione è una sua ipotesi, e prima di tutto gliela faccio confermare
     const op = p.op;
@@ -1044,7 +1073,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const fraseNuova = () => nominaQualcosa(testo);
     // un carico che nomina una riga dell'arrivo è la merce di quell'ordine («carica i tre box di castagna»); se dice «rocche» è il
     // carico di un prodotto finito, un'altra operazione («carico trenta rocche di thai sublime castagna»)
-    const caricoDiRiga = () => c.tipo === 'proposta' && /^carico_/.test(c.proposta.op) && !/\brocc(a|he)\b/.test(norm(testo));
+    // (se però dice anche un'unità del filato, «carico tre box di castagna, rocche», resta la merce dell'ordine)
+    const caricoDiRiga = () => c.tipo === 'proposta' && /^carico_/.test(c.proposta.op) && (!/\brocc(a|he)\b/.test(norm(testo)) || /\b(box|scatol[ae]|carton[ei]|chil[oi]|kg)\b/.test(norm(testo)));
     const altraOp = () => c.tipo === 'proposta' && c.proposta.op !== 'arrivo' && !caricoDiRiga();                       // nomina un prodotto o un filato: è un comando nuovo, non la risposta («le ho caricate in a b tre» invece è la risposta)
     if (a) {
       // «annulla», «ho sbagliato» davanti a qualcosa di aperto: si chiude quello, non si tocca l'operazione di prima
@@ -1161,7 +1191,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // …e solo se la frase è fatta TUTTA di parole così: «sono arrivati tutti, non manca niente», «nessun problema», «non sono arrivati
         // tutti» hanno una parola negativa dentro ma dicono un'altra cosa.
         // («non manca», «non ci manca niente», «manca niente», «nessuno manca» vogliono dire che c'è: non sono forme di diceNonArrivata)
-        const nega = diceNonArrivata(risposta);
+        // (non alla domanda sui BOX di una riga a chili: lì i chili arrivati sono già detti, e «nessuno» non vuol dire che manca)
+        const nega = !(a.soggetto?.kg && a.unita === 'box') && diceNonArrivata(risposta);
         // («non c'è», «non ci sono» detti qui senza punto di domanda sono la risposta, non una domanda sul magazzino)
         // (anche col nome della riga: «il cuoio non c'è», che da solo il programma prenderebbe per «quanto cuoio c'è?»)
         // (e qualunque domanda il programma ci legga: «non c'è, manca» da solo sarebbe «cosa sta finendo?». Una frase fatta solo delle
