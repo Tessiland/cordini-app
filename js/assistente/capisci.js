@@ -10,7 +10,7 @@
 // davanti al verbo, «devo ordinare», «ho caricato la macchina», etichette
 // e carico insieme) qui non si sceglie: si restituisce una domanda.
 
-import { norm, leggiFrase, operazioneDetta, cifrePartita } from './testi.js';
+import { norm, leggiFrase, operazioneDetta, cifrePartita, caricoComeVerbo } from './testi.js';
 import { prodottiDetti, filatiDetti, tipiDetti, fornitoriDetti } from './nomi.js';
 import { daFuori, conScelta } from './controlli.js';
 
@@ -49,9 +49,13 @@ const ORDINE_FATTO = /\b(fatt[oa] (un |l |il )|(mandat|spedit)[oa] (un |l |il )?
 const HA_ORDINATO = /\bordinat[oaie]\b|\b(fatt[oa] (un |l |il )|(mandat|spedit)[oa] (un |l |il )?)ordine\b/;
 // (l'ordine non ancora partito: «lo mando / spedisco / invio / confermo…», «lo faccio partire», «lo devo ancora mandare», «dobbiamo
 //  confermarlo». «Devo ritirarli venerdì», «dobbiamo aspettare», «confermo: ho ordinato…» invece parlano di un ordine fatto.)
-const NON_PARTITO = /\b(ordino|ordinare|ordiniamo|ordinero|anzi)\b|\b(lo|la|li|le) (mando|mandiamo|mandero|spedisco|spediamo|spediro|invio|inviamo|inviero|inoltro|inoltriamo|inoltrero|confermo|confermiamo|confermero|faccio partire|facciamo partire)\b|\b(devo|dobbiamo) (ancora )?(mandar|spedir|inviar|inoltrar|confermar|far)[a-z]*\b|\bda (mandare|spedire|inviare|inoltrare|confermare)\b/;
+const NON_PARTITO = /\b(ordino|ordinare|ordiniamo|ordinero)\b/;                 // (dentro tempoDellaConsegna: «domani ordino…»)
+// L'ordine fatto ma NON ANCORA MANDATO («lo mando venerdì», «glielo mando», «mando la mail lunedì», «confermo venerdì», «lo devo ancora
+// mandare», «è ancora da mandare», «non l'ho ancora mandato», «anzi no»): non è un ordine in arrivo. Vale sempre, non solo con una parola
+// di tempo. «Me li mandano venerdì», «devo ritirarli», «confermo: ho ordinato…» parlano invece di un ordine fatto.
+const NON_MANDATO = /\banzi\b|\b(mando|mandiamo|mandero|manderemo|spedisco|spediamo|spediro|spediremo|invio|inviamo|inviero|inoltro|inoltriamo|inoltrero)\b|\bconferm(o|iamo|ero|eremo)\b(?! (ho|abbiamo)\b)|\b(faccio|facciamo) partire\b|\b(devo|dobbiamo) (ancora |solo |poi |prima )?(mandar|spedir|inviar|inoltrar|confermar|far)[a-z]*\b|\b(da|va|vanno) (ancora )?(mandat[oaie]|mandare|spedit[oaie]|spedire|inviat[oaie]|inviare|inoltrare|confermat[oaie]|confermare)\b|\bnon (l |lo |li |la |le |glielo |gliel |ancora )*(ho|abbiamo) (ancora )?(mandat|spedit|inviat|inoltrat|confermat)/;
 const tempoDellaConsegna = t => HA_ORDINATO.test(t) && !NON_PARTITO.test(t) && t.search(DOPO) > t.search(HA_ORDINATO);
-const CAMBIA_SENSO = { test: (t, famiglia = null) => DISFATTA.test(t) || (DOPO.test(t) && !(famiglia === 'ordine' && tempoDellaConsegna(t))) };
+const CAMBIA_SENSO = { test: (t, famiglia = null) => DISFATTA.test(t) || (DOPO.test(t) && !(famiglia === 'ordine' && tempoDellaConsegna(t))) || (famiglia === 'ordine' && NON_MANDATO.test(t)) };
 // Una domanda che ha dentro una cosa fatta anche senza un verbo che conosco («ho messo trenta rocche in a b sette, va bene?», «ne ho
 // preparate trenta», «sono pronte, dove le metto»): conta come una domanda con un'operazione dentro.
 const OPERAZIONE_SENZA_VERBO = /\b(ho|abbiamo|hai) (gia |appena |anche |poi )?[a-z]+(at|ut|it|ess|ost|att|ort)[oaie]\b|\b(pront|sistemat|preparat)[oaie]\b/;
@@ -231,11 +235,12 @@ export function capisci(frase, stato, { modo = null } = {}) {
   // «ho fatto tre box di nero»: il filato non si «fa» (si compra, si prende, si carica). Può voler dire che li ha lavorati, caricati o
   // ordinati: si chiede, anche col pulsante grande premuto («Prendo filato» → «ho fatto gli ordini dell'hub, tre box di nero» usciva col
   // cartello di un CARICO). Con l'hub o un cliente nominati non si capisce proprio. «Ho fatto trenta ROCCHE» resta un carico.
-  const caricoDetto = w.some((x, i) => /^(carico|caricato|caricata|caricati|caricate|caricare|carica|caricami|aggiungo|aggiunto|aggiunte|aggiunti|prodotte)$/.test(x) || (/^prodott[oai]$/.test(x) && /^(ho|abbiamo|ha|hanno)$/.test(w[i - 1] ?? '')));
+  const caricoDetto = caricoComeVerbo(testo);                              // (testi.js: non «il carico dell'hub», non «ho prodotto»)
   if (famiglia === 'carico' && m === 'filato' && !caricoDetto)
     return versoFuori ? { tipo: 'non_capito', voluto: true } : { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita };
   // «ho preso due box di nocciola dal corriere»: preso DAL corriere è merce arrivata, non un prelievo dal magazzino. Si chiede.
-  if (famiglia === 'prelievo' && /\b(dal|dalla|dai|dallo) (corriere|camion|furgone|fornitore|bancale|spedizioniere|trasportatore)\b/.test(t))
+  // (anche «ho preso in consegna due box»; non «dal bancale», che sta in magazzino)
+  if (famiglia === 'prelievo' && /\b(dal|dalla|dai|dallo) (corriere|camion|furgone|fornitore|spedizioniere|trasportatore)\b|\bin consegna\b/.test(t))
     return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, arrivo: true, fornitori: fornitoriDetti(testo, filati) };
   const op = OP[famiglia](m);
   const p = daFuori({ op, quantita }, testo);

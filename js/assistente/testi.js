@@ -215,6 +215,15 @@ const VERBI = {
 };
 // «prodotto» è un verbo di carico solo dopo «ho», «abbiamo» («ho prodotto trenta rocche»); da solo è un nome («il prodotto finito»)
 const haProdotto = (w, i) => /^prodott[oai]$/.test(w[i]) && /^(ho|abbiamo|ha|hanno)$/.test(w[i - 1] ?? '');
+// Il CARICO è detto col suo verbo? «carico», «carica», «ho caricato», «aggiungo»… Non «il carico», «per il carico dell'hub» (dopo un
+// articolo o una preposizione è un nome) e non «fatto» o «prodotto»: il filato non si fa e non si produce, e una frase così può voler
+// dire che l'ha preso, lavorato o ordinato. Serve a non fare mai un CARICO DI FILATO da un verbo debole (tre passate di fila il grave
+// era un vicino di questa regola: per questo sta in un posto solo).
+const NOME_CARICO_ = /^(il|un|del|al|dal|nel|sul|col|quel|questo|ultimo|primo|secondo|stesso|per|di)$/;
+export function caricoComeVerbo(frase) {
+  const w = norm(frase).split(' ').filter(Boolean);
+  return w.some((x, i) => /^(caricato|caricata|caricati|caricate|caricare|carica|caricami|aggiungo|aggiunto|aggiunta|aggiunte|aggiunti)$/.test(x) || (x === 'carico' && !NOME_CARICO_.test(w[i - 1] ?? '')));
+}
 export function operazioneDetta(frase) {
   const w = norm(frase).split(' ').filter(Boolean);
   const eVerbo = (k, t, i) => VERBI[k].test(t) || (k === 'carico' && haProdotto(w, i));

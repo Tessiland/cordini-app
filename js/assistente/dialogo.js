@@ -35,7 +35,7 @@ import { valuta, arrivo as controllaArrivo, conScelta, daFuori, ordiniInArrivo, 
 import { nuovaChiave } from './azioni.js';
 import { cosaStaFinendo, cosaProdurre, cosaDeveArrivare, scheda } from './fotografia.js';
 import { norm, leggiFrase, classeUnita, scaffale as leggiScaffale, numero as numeroDa, cifrePartita, dataBreve, oraBreve } from './testi.js';
-import { prodottiDetti, filatiDetti, fornitoriDetti } from './nomi.js';
+import { paroleNonSentite, prodottiDetti, filatiDetti, fornitoriDetti } from './nomi.js';
 import { GUIDA } from './guida.js';
 
 const maiuscole = s => String(s ?? '').toLowerCase().replace(/(^|[\s(\-'])([a-zà-ù])/g, (m, a, b) => a + b.toUpperCase());
@@ -132,7 +132,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   // Un dubbio trovato nella memoria (lasciato da un'altra scheda, o da prima di ricaricare la pagina) può essere ancora in viaggio:
   // finché è più giovane di questo tempo, «non c'è» non vuol dire «non registrato».
   const TEMPO_IN_VIAGGIO = inViaggio ?? 2 * attesaMassima;
-  let passi = [], attesa = null, modo = null, occupato = false, corrente = null;
+  let passi = [], attesa = null, modo = null, occupato = false, corrente = null, aiFerma = false;
   let detti = [];                                   // le risposte date a voce dopo la prima frase: finiscono nello storico insieme a lei
   let ultimaLocale = null, memoriaBuona = true;
   let sospesa = null;                               // l'operazione di cui non so l'esito: { azione, chiave, testo, ora, inCorso } (inCorso: l'archivio non ha ancora risposto)
@@ -331,13 +331,15 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   // due secondi; non decide niente.
   const PAROLE_COMUNI = new Set(('ho abbiamo fatto fatta fatti fatte faccio carico caricato caricate caricare carica prendo preso prese presi prelevo stampa stampami stampare etichetta etichette rocca rocche box scatola scatole cartone cartoni '
     + 'chilo chili della delle dello degli dalla dalle nella nelle sulla sulle alla alle questo questa quello quella oggi adesso stamattina ieri partita nuova scaffale filato cordino cordini prodotto colore tipo anche ancora altre altri altro altra '
-    + 'sono erano tutto tutti tutte tutta solo sola soli dentro sopra sotto prima dopo poi per favore piacere grazie allora ecco bene').split(' '));
+    + 'sono erano tutto tutti tutte tutta solo sola soli dentro sopra sotto prima dopo poi per favore piacere grazie allora ecco bene '
+    + 'nello nella nell nelle negli sullo sugli sulle dallo dagli dalle dello degli allo agli alle quelle quelli quegli questi queste quel nuovo nuove nuovi vecchio vecchia vecchi vecchie messo messa messi messe finito finita finiti finite '
+    + 'pronto pronta pronti pronte stesso stessa stessi stesse come quando dove perche cosa quale quali quanto quanta quanti quante mattina sera pomeriggio domani subito appena molto poco tanto troppo sempre forse circa quasi verso senza '
+    + 'dietro davanti vicino primo secondo terzo ultimo ultima mezzo mezza meta numero posto magazzino macchina macchine produzione lavorazione stanno stava stavano hanno avevo aveva siamo sono dato data dati date detto detta').split(' '));
   const NUMERO_A_PAROLE = /^(\d+|zero|un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|(venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|cento|duecento|trecento|mille)[a-z]*)$/;
+  // (le parole dei nomi si guardano con l'orecchio del programma, paroleNonSentite in nomi.js: «schinni» lo sente come Skinny, e allora
+  //  non è una parola sconosciuta; «sublaim», «verdone», «antico» sì)
   function parolaSconosciuta(frase) {
-    const note = new Set();
-    for (const r of attivi()) for (const x of norm(`${r.nome ?? ''} ${r.colore ?? ''}`).split(' ')) note.add(x);
-    for (const m of S().prodotti ?? []) for (const x of norm(`${m.nome ?? ''} ${m.idFornitore ?? ''}`).split(' ')) note.add(x);
-    return norm(frase).split(' ').some(x => x.length >= 4 && !NUMERO_A_PAROLE.test(x) && !PAROLE_COMUNI.has(x) && !note.has(x));
+    return paroleNonSentite(frase, attivi(), S().prodotti ?? []).some(x => !NUMERO_A_PAROLE.test(x) && !PAROLE_COMUNI.has(x));
   }
 
   // ── Dalla proposta alla scena: decide tutto valuta()
@@ -368,7 +370,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         const S0 = proposta._scelto ?? {};
         // (e solo se nella frase c'è una parola che non conosco: con «ho fatto trenta rocche di sublime» il colore manca e basta, e
         //  l'AI non avrebbe niente in più su cui decidere)
-        if (e.cosa && proposta.frase && !proposta._aiChiesta && !(proposta.candidatiPF?.length || proposta.candidatiMP?.length) && !S0.tipo && !S0.prodotto && !S0.idMP && !S0.idPF && !S0.senzaAI
+        if (e.cosa && proposta.frase && !aiFerma && !proposta._aiChiesta && !(proposta.candidatiPF?.length || proposta.candidatiMP?.length) && !S0.tipo && !S0.prodotto && !S0.idMP && !S0.idPF && !S0.senzaAI
           && parolaSconosciuta(proposta.frase))
           return conAI(proposta.frase, 'nome', mostra, { ...proposta, _restringi: true });
         return mostra();
@@ -383,7 +385,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
           ...(e.motivo === 'numero' ? [P('Cambio il numero', () => chiediNumero('Dimmi il numero giusto.', n => vai(conScelta(proposta, { quantita: n })), e.unita ?? (proposta.op === 'etichette' ? 'etichette' : proposta.op === 'carico_rocche' ? 'rocche' : 'box')))] : []), casaP()] });
       // so cosa vuole fare ma non di quale prodotto o filato (il microfono storpia i nomi): chiedo all'AI i candidati, che i
       // controlli gli faranno confermare («Ho capito X. È giusto?»)
-      case 'non_trovato': return (e.cosa === 'prodotto' || e.cosa === 'filato') && proposta.frase ? conAI(proposta.frase, 'nome', () => nonTrovato(e.cosa, proposta), proposta) : nonTrovato(e.cosa, proposta);
+      case 'non_trovato': return (e.cosa === 'prodotto' || e.cosa === 'filato') && proposta.frase && !aiFerma ? conAI(proposta.frase, 'nome', () => nonTrovato(e.cosa, proposta), proposta) : nonTrovato(e.cosa, proposta);
       case 'palmare':  return finale('Le rocche si prelevano col palmare.', 'Ti dice lui cosa prendere e in quale scaffale: qui non registro niente.');
       case 'arrivo':   return flussoArrivo(e.idOrdine, proposta.frase ?? '');
       case 'annulla':  return chiediAnnulla();
@@ -1068,6 +1070,9 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const confermaBloccata = !!attesa?.nonCapita && stessi.length === 1 && !!attesa.si && passi[stessi[0].id] === attesa.si;
     if (detto && stessi.length === 1 && passi[stessi[0].id] && !confermaBloccata) return passi[stessi[0].id]();
     const c = capisci(testo, S(), { modo });
+    // Con qualcosa di aperto che non è un elenco di scelte (un cartello, una domanda «quanti?», la lista di un arrivo) per questa frase
+    // l'AI non si chiama sui nomi, da nessuna strada: lì una frase strana è più facilmente una risposta detta male. (Un tocco la riaccende.)
+    aiFerma = !!attesa && attesa.tipo !== 'scegli';   // (con un elenco di scelte aperto, come dopo «Caricare rocche», l'AI serve eccome)
     const a = attesa;
     const consumata = f => { detti.push(testo); return f(); };            // una risposta: resta nello storico insieme alla frase
     const fraseNuova = () => nominaQualcosa(testo);
@@ -1169,6 +1174,9 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
           return adatte.length === 1 ? adatte[0].fn() : ripeti('Tocca una delle scelte.');
         }
         const o = sceltaDetta(testo, a.opzioni);
+        // la parola detta è l'inizio di PIÙ scelte («filato» con «Filato che prendo» e «Filato che carico»): non ne scelgo una io e non
+        // butto via la domanda. Si tocca.
+        if (!o && a.opzioni.filter(x => (norm(x.testo) + ' ').startsWith(norm(testo) + ' ')).length > 1) return ripeti('Tocca una delle scelte.');
         if (o?.scaffaleNonTraLeScelte) return a.proposta ? consumata(() => vai(conScelta(a.proposta, { scaffale: o.scaffaleNonTraLeScelte })))
           : ripeti(`${o.scaffaleNonTraLeScelte} non è tra le scelte.`, 'Tocca una delle scelte.');
         if (o) return consumata(o.fn);
@@ -1242,7 +1250,14 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       case 'aiuto':     return guida();
       // (con una domanda aperta su un numero, uno scaffale o una partita l'AI non si chiama: lì una frase strana è più facilmente una
       //  risposta detta male che una domanda sul magazzino)
-      case 'domanda':   return c.quale === 'altro' && !(a && ['numero', 'scaffale', 'partita'].includes(a.tipo)) ? conAI(testo, 'domanda', () => rispondi(c), null, c.conVerbo) : rispondi(c);
+      case 'domanda': {
+        // Una domanda PRECISA a cui il programma darebbe la sua risposta generica («c'è abbastanza verde per fare cento rocche di
+        // sublime?» → il consiglio su cosa produrre; «da quanto non arriva Giletti?» → l'elenco degli arrivi): prima sento l'AI. Se non
+        // c'è o non sa, resta la risposta del programma, come prima.
+        const precisa = ((c.quale === 'finendo' || c.quale === 'produrre') && (nominaQualcosa(testo) || fornitoriDetti(testo, S().prodotti ?? []).length > 0))
+          || (c.quale === 'arrivare' && /\b(da quanto|quanto tempo|ultima volta|ultimo arrivo|quando e arrivat[oaie]|quando sono arrivat[oaie]|mai arrivat[oaie])\b/.test(norm(testo)));
+        return (c.quale === 'altro' || precisa) && !(a && ['numero', 'scaffale', 'partita'].includes(a.tipo)) ? conAI(testo, 'domanda', () => rispondi(c), null, c.conVerbo) : rispondi(c);
+      }
       case 'negazione': {
         if (a && c.senzaVerbo) return ripeti('Non ho capito.', 'Riprova con altre parole, oppure tocca una delle scelte.');
         nuova(); modo = null;
@@ -1275,7 +1290,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     inizio: () => inizio(),
     scena: () => corrente,
     frase: protetto(frase),
-    tocca: protetto(async id => (occupato || !passi[id] ? corrente : passi[id]())),
+    tocca: protetto(async id => { if (occupato || !passi[id]) return corrente; aiFerma = false; return passi[id](); }),
     numero: protetto(async n => (attesa?.tipo === 'numero' && Number.isInteger(n) && n > 0 && !occupato ? attesa.ok(n) : corrente)),
     scaffale: protetto(async s => (attesa?.tipo === 'scaffale' && !occupato ? attesa.ok(String(s)) : corrente)),
     partita: protetto(async t => (attesa?.tipo === 'partita' && String(t).trim() && !occupato ? attesa.ok(String(t).trim()) : corrente)),

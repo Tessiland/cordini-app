@@ -15,8 +15,8 @@
 //    pulsante o con una risposta diretta. Lo scrive solo questo programma;
 //    daFuori() lo toglie da tutto ciò che arriva dall'AI.
 
-import { norm, chiavePartita, cifrePartita, scriviPartita, scaffale as scriviScaffale, leggiFrase, operazioneDetta, oraBreve } from './testi.js';
-import { prodottiDetti, filatiDetti } from './nomi.js';
+import { norm, chiavePartita, cifrePartita, scriviPartita, scaffale as scriviScaffale, leggiFrase, operazioneDetta, oraBreve, caricoComeVerbo } from './testi.js';
+import { prodottiDetti, filatiDetti, nomeIncerto } from './nomi.js';
 
 export const LIMITI = {
   roccheSolito: 300,        // oltre: «sei sicuro?» (la riga più piena dell'archivio ne ha meno di 400)
@@ -185,10 +185,15 @@ function controllaUnita(p) {
   const n = L.numeri.find(x => x.ruolo === 'quantita' && x.unita && !ammesse.includes(x.unita));
   if (!n) return null;
   const detto = `${n.valore} ${n.parolaUnita}`;
-  if (p.op === 'carico_rocche' && (n.unita === 'box' || n.unita === 'chili'))
+  if (p.op === 'carico_rocche' && (n.unita === 'box' || n.unita === 'chili')) {
+    // «Filato» è un CARICO di filato solo se il carico è detto col suo verbo («carico tre box…»). Con «ho fatto le rocche con tre box
+    // di nero» il filato l'ha PRESO: rispondere «filato» non deve farlo entrare in magazzino. Lì le scelte sono due, e le tocca lui.
+    const filato = (op, testo, sotto) => ({ testo, sotto, proposta: conOp({ ...p, candidatiMP: [] }, op, { unitaOk: n.unita === 'box' }) });
     return scegli(`Hai detto «${detto}»: parli di filato o di rocche?`, [
-      { testo: 'Filato', sotto: 'carico box di filato', proposta: conOp({ ...p, candidatiMP: [] }, 'carico_filato', { unitaOk: n.unita === 'box' }) },
+      ...(caricoComeVerbo(p.frase) ? [filato('carico_filato', 'Filato', 'carico box di filato')]
+        : [filato('prelievo_filato', 'Filato che prendo', 'esce dal magazzino'), filato('carico_filato', 'Filato che carico', 'entra in magazzino')]),
       { testo: 'Rocche', sotto: 'poi ti chiedo quante rocche sono', proposta: conScelta(p, { unitaOk: true, opOk: true }) }]);
+  }
   if ((p.op === 'prelievo_filato' || p.op === 'carico_filato') && n.unita === 'rocche') {
     const rocche = p.op === 'prelievo_filato' ? 'prelievo_rocche' : 'carico_rocche';
     return scegli(`Hai detto «${detto}»: parli di rocche o di filato?`, [
@@ -234,7 +239,9 @@ function ilProdotto(p, stato) {
   for (const r of tutte) if (ids.has(r.id) && !dellAI.has(chiave(r))) dellAI.set(chiave(r), { nome: r.nome, colore: r.colore, righe: fratelli(r, stato) });
   const letti = p.frase ? prodottiDetti(p.frase, tutte) : { prodotti: [], dubbio: false };
   const alfabetico = (a, b) => (a.nome ?? '').localeCompare(b.nome ?? '', 'it') || (a.colore ?? '').localeCompare(b.colore ?? '', 'it');
-  let lista = [...letti.prodotti].sort(alfabetico), certo = lista.length === 1 && !letti.dubbio && letti.coloreDetto;   // «super tai rosa»: il rosa non lo conosco, chiedo
+  let lista = [...letti.prodotti].sort(alfabetico), certo = lista.length === 1 && !letti.dubbio && letti.coloreDetto
+    && !(p.frase && nomeIncerto(p.frase, lista[0], tutte, stato.prodotti ?? []));   // «tai sublaim rosa antico» → Thai Slim Unito Rosa: dentro il nome c'è una parola che non sento, lo chiedo
+    // «super tai rosa»: il rosa non lo conosco, chiedo
   if (!lista.length) lista = [...dellAI.values()].sort(alfabetico);           // la frase non nomina niente che conosco: l'AI va confermata
   else lista = [...lista.filter(g => dellAI.has(chiave(g))), ...lista.filter(g => !dellAI.has(chiave(g)))];
   if (S.tipo) lista = lista.filter(g => g.nome === S.tipo);

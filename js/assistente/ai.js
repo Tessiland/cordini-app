@@ -59,15 +59,29 @@ const diceFatto = frase => { const t = norm(frase).replace(DI_LUI, ' '); return 
 // programma) e le frasi in cui l'AI dice che LEI, o il programma, ha fatto qualcosa. «Il prodotto segnato senza ricetta», «non risulta
 // nessun carico registrato» passano: parlano del magazzino, non di una cosa appena fatta.
 const HA_FATTO_LEI = /\b(ho|abbiamo) (gia |appena |ora |adesso )?(registrat|caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt|fatt|segnat|salvat|annullat|stampat|aggiunt|tolt|sistemat|inserit|aggiornat)|\b(e stat[oa]|sono stat[ie]) (gia |appena |ora |adesso )?(registrat|caricat|prelevat|ordinat|salvat|annullat|stampat|aggiunt|inserit|aggiornat|sistemat)|\bbuon fine\b|\boperazione (completat|eseguit|riuscit|effettuat)[oaie]\b|\bentrat[oaie] in magazzino\b|^(ok|okay|fatto|fatta|sistemat[oaie]|registrat[oaie]|caricat[oaie]|perfetto)\b/;
-// (non passano nemmeno «hai registrato / salvato / annullato / stampato…», che a lui suonano come «è stato registrato», e le frasi di
-//  poche parole fatte di un participio: «Carico registrato.», «Etichette stampate.», «Rocche sistemate al loro posto.»)
-const FATTO_CORTO = /\b(registrat|caricat|scaricat|stampat|annullat|salvat|prelevat|ordinat|sistemat|inserit|aggiornat|aggiunt|tolt|fatt)[oaie]\b/;
-const HAI_REGISTRATO = /\b(hai|avete) (gia |appena |ora |adesso )?(registrat|salvat|annullat|stampat|segnat|inserit|aggiornat)/;
+// (dal giro dopo la sedicesima passata: la nota è severa QUANTO il filtro della frase, guardata una frase per volta. Di una frase che
+//  suona come un «fatto» si salva solo quella in cui il participio è negato da vicino («non è segnato chi…», «non risulta nessun carico
+//  registrato») o è seguito da «senza» («il prodotto segnato senza ricetta»): parlano del magazzino. Le frasi che non passano si tolgono,
+//  le altre restano.)
+const NEGATO = /\b(non|mai|nessun[oa]?|niente|nulla)\b(?: [a-z]+){0,5}$/;
+const fraseSicura = s => {
+  const t = norm(s);
+  if (!t) return false;
+  if (haNumeri(s) || HA_FATTO_LEI.test(t)) return false;
+  const senzaLui = t.replace(DI_LUI, ' ');
+  for (const re of [DICE_FATTO, PARTICIPI]) {
+    const g = new RegExp(re.source, 'g');
+    for (let m; (m = g.exec(senzaLui));) {
+      const prima = senzaLui.slice(0, m.index).trim(), dopo = senzaLui.slice(m.index + m[0].length).trim();
+      if (!NEGATO.test(prima) && !/^senza\b/.test(dopo)) return false;
+      if (m[0] === '') g.lastIndex++;
+    }
+  }
+  return true;
+};
 const notaScritta = frase => {
-  const t = norm(frase);
-  if (haNumeri(frase) || HA_FATTO_LEI.test(t) || HAI_REGISTRATO.test(t)) return '';
-  const corte = String(frase).split(/[.!?;:]+/).map(norm).filter(Boolean).some(s => s.split(' ').length <= 5 && FATTO_CORTO.test(s));
-  return corte ? '' : frase;
+  const pezzi = String(frase).split(/(?<=[.!?;])\s+/).map(s => s.trim()).filter(Boolean);
+  return pezzi.filter(fraseSicura).join(' ');
 };
 
 // Le prime tre cose citate, lette dal programma. Per le rocche si legge il TOTALE del prodotto (tutte le sue righe), non la riga

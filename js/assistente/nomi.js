@@ -35,11 +35,51 @@ function ascolto(frase) {
   const ugualeColore = (t, c) => t === c || radice(t) === radice(c);
   return {
     colore: t => tutte.has(t) || radici.has(radice(t)),                                   // i colori sono parole comuni: uguali, o con la finale diversa
-    // un colore di più parole vale solo se le sue parole sono dette una dopo l'altra: «petrolio, anzi nero» non è il Nero Petrolio
+    // un colore di più parole vale solo se le sue parole sono dette una accanto all'altra: «petrolio, anzi nero» non è il Nero Petrolio.
+    // L'ordine non conta («fucsia fluo» è sia il «Fuxia Fluo» del Pandoro sia il «Fluo Fuxia» del Thai Sublime: poi decide il tipo detto).
     coloreIntero: c => c.length === 1 ? (tutte.has(c[0]) || radici.has(radice(c[0])))
-      : lunghe.some((_, i) => c.every((x, k) => lunghe[i + k] !== undefined && ugualeColore(lunghe[i + k], x))),
+      : lunghe.some((_, i) => { const f = lunghe.slice(i, i + c.length); return f.length === c.length && c.every(x => f.some(y => ugualeColore(y, x))) && f.every(y => c.some(x => ugualeColore(y, x))); }),
     nome: t => tutte.has(t) || (t.length >= 5 && [...tutte].some(f => f.length >= 5 && distanza(f, t) <= (t.length >= 9 ? 2 : 1))),   // i nomi propri il microfono li storpia: una lettera di scarto
   };
+}
+
+// due parole dette di fila, attaccate come le attacca ascolto() («super» + «tai» → «superthai»)
+const attaccate = (a, b) => suono(ALIAS[a] ?? a) + suono(ALIAS[b] ?? b);
+
+/**
+ * Le parole della frase (di almeno quattro lettere) che il programma NON SENTE: non stanno, nemmeno storpiate come le riconosce lui,
+ * nel nome o nel colore di un prodotto, né nel nome di un filato o di un fornitore. Sono il segno di un nome storpiato dal microfono
+ * («sublaim», «verdone») o di un colore che non esiste («antico»). I numeri e le parole di tutti i giorni li toglie chi chiama.
+ */
+export function paroleNonSentite(frase, righe, filati) {
+  const note = new Set();
+  for (const r of righe) for (const x of pezzi(`${r.nome ?? ''} ${r.colore ?? ''}`)) note.add(x);
+  for (const m of filati) for (const x of pezzi(`${m.nome ?? ''} ${m.idFornitore ?? ''}`)) note.add(x);
+  const tutte = [...note];
+  // (una parola può essere sentita anche insieme a quella accanto: «super tai» è SuperThai)
+  const w = norm(frase).split(' ').filter(Boolean);
+  const sente = x => { const A = ascolto(x); return tutte.some(t => A.nome(t) || A.colore(t)); };
+  return w.filter((x, i) => x.length >= 4 && !sente(x) && !(i > 0 && sente(attaccate(w[i - 1], x))) && !(i + 1 < w.length && sente(attaccate(x, w[i + 1]))));
+}
+
+/**
+ * Il prodotto trovato può non essere quello detto? Sì, se DENTRO il nome detto, o subito dopo, c'è una parola che il programma non sente:
+ * «tai SUBLAIM rosa ANTICO» → Thai Slim Unito Rosa (il tipo in mezzo e l'aggettivo dopo il colore non li conosco). Le parole che di
+ * solito seguono un nome («partita», «scaffale», «stamattina», un numero…) non contano. Chi sbaglia per eccesso fa una domanda in più.
+ */
+const DOPO_UN_NOME = new Set(('partita partite scaffale scaffali nuova nuovo nuove oggi ieri adesso stamattina stamani stasera domani grazie favore piacere anche ancora dopo prima '
+  + 'stampa stampami stampare etichetta etichette arriva arrivano arrivato arrivata arrivati arrivate consegna quante quanti quanto dove come quando sono erano fatto fatta fatti fatte finito finita finiti finite '
+  + 'pronto pronta pronti pronte tutto tutta tutti tutte rocca rocche filato cordino colore tipo indorama ordine ordinato hub cliente macchina macchine magazzino').split(' '));
+const NUMERO_DETTO = /^(\d+|zero|un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|(venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|cento|duecento|trecento|mille)[a-z]*)$/;
+export function nomeIncerto(frase, g, righe, filati) {
+  const w = norm(frase).split(' ').filter(Boolean);
+  const suoi = pezzi(`${g.nome ?? ''} ${g.colore ?? ''}`);
+  // (una parola del nome può essere detta in due pezzi: «super tai» per SuperThai. Allora valgono tutti e due i posti.)
+  const sente = x => { if (x.length < 2) return false; const A = ascolto(x); return suoi.some(t => A.nome(t) || A.colore(t)); };
+  const dove = [...new Set(w.flatMap((x, i) => [...(sente(x) ? [i] : []), ...(i + 1 < w.length && sente(attaccate(x, w[i + 1])) ? [i, i + 1] : [])]))];
+  if (!dove.length) return false;
+  const strane = new Set(paroleNonSentite(frase, righe, filati));
+  return w.slice(Math.min(...dove), Math.max(...dove) + 2).some(x => strane.has(x) && !DOPO_UN_NOME.has(x) && !NUMERO_DETTO.test(x));   // dal primo pezzo del nome alla parola subito dopo l'ultimo
 }
 
 /**
