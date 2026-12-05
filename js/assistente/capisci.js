@@ -10,7 +10,7 @@
 // davanti al verbo, «devo ordinare», «ho caricato la macchina», etichette
 // e carico insieme) qui non si sceglie: si restituisce una domanda.
 
-import { norm, leggiFrase, operazioneDetta, cifrePartita, caricoComeVerbo } from './testi.js';
+import { norm, leggiFrase, operazioneDetta, cifrePartita, caricoComeVerbo, doveCaricoVerbo } from './testi.js';
 import { prodottiDetti, filatiDetti, tipiDetti, fornitoriDetti } from './nomi.js';
 import { daFuori, conScelta } from './controlli.js';
 
@@ -53,12 +53,26 @@ const NON_PARTITO = /\b(ordino|ordinare|ordiniamo|ordinero)\b/;                 
 // L'ordine fatto ma NON ANCORA MANDATO («lo mando venerdì», «glielo mando», «mando la mail lunedì», «confermo venerdì», «lo devo ancora
 // mandare», «è ancora da mandare», «non l'ho ancora mandato», «anzi no»): non è un ordine in arrivo. Vale sempre, non solo con una parola
 // di tempo. «Me li mandano venerdì», «devo ritirarli», «confermo: ho ordinato…» parlano invece di un ordine fatto.
-const NON_MANDATO = /\banzi\b|\b(mando|mandiamo|mandero|manderemo|spedisco|spediamo|spediro|spediremo|invio|inviamo|inviero|inoltro|inoltriamo|inoltrero)\b|\bconferm(o|iamo|ero|eremo)\b(?! (ho|abbiamo)\b)|\b(faccio|facciamo) partire\b|\b(devo|dobbiamo) (ancora |solo |poi |prima )?(mandar|spedir|inviar|inoltrar|confermar|far)[a-z]*\b|\b(da|va|vanno) (ancora )?(mandat[oaie]|mandare|spedit[oaie]|spedire|inviat[oaie]|inviare|inoltrare|confermat[oaie]|confermare)\b|\bnon (l |lo |li |la |le |glielo |gliel |ancora )*(ho|abbiamo) (ancora )?(mandat|spedit|inviat|inoltrat|confermat)/;
+const NON_MANDATO = new RegExp([
+  '\\banzi\\b',
+  '\\b(mando|mandiamo|mandero|manderemo|spedisco|spediamo|spediro|spediremo|inviamo|inviero|invieremo|inoltriamo|inoltrero)\\b',
+  // «invio» e «inoltro» sono anche nomi («invio previsto venerdì»): verbi solo con un pronome davanti o un articolo dopo
+  '\\b(lo|la|li|le|glielo|gliela|glieli|gliele) (invio|inoltro)\\b', '\\b(invio|inoltro) (il|la|l|lo|un|una|i|le|gli)\\b',
+  // «confermo» ferma se parla dell'ordine da confermare; non «sì, confermo», non in fondo alla frase, non «confermo (che) ho ordinato / di aver…»
+  '(?<!\\bsi )\\bconferm(o|iamo|ero|eremo)\\b(?! (ho|abbiamo|che|di aver)\\b)(?!$)',
+  '\\b(faccio|facciamo) partire\\b',
+  '\\b(devo|dobbiamo) (ancora |solo |poi |prima )?(mandar|spedir|inviar|inoltrar|confermar|far)[a-z]*\\b',
+  '\\b(da|va|vanno) (ancora )?(mandat[oaie]|mandare|spedit[oaie]|spedire|inviat[oaie]|inviare|inoltrare)\\b',
+  '(?<!\\b(data|consegna|arrivo) )\\b(da|va|vanno) (ancora )?(confermat[oaie]|confermare)\\b',
+  '\\bnon (l |lo |li |la |le |glielo |gliel |ancora )*(ho|abbiamo) (ancora )?(mandat|spedit|inviat|inoltrat|confermat)',
+].join('|'));
 const tempoDellaConsegna = t => HA_ORDINATO.test(t) && !NON_PARTITO.test(t) && t.search(DOPO) > t.search(HA_ORDINATO);
 const CAMBIA_SENSO = { test: (t, famiglia = null) => DISFATTA.test(t) || (DOPO.test(t) && !(famiglia === 'ordine' && tempoDellaConsegna(t))) || (famiglia === 'ordine' && NON_MANDATO.test(t)) };
 // Una domanda che ha dentro una cosa fatta anche senza un verbo che conosco («ho messo trenta rocche in a b sette, va bene?», «ne ho
 // preparate trenta», «sono pronte, dove le metto»): conta come una domanda con un'operazione dentro.
 const OPERAZIONE_SENZA_VERBO = /\b(ho|abbiamo|hai) (gia |appena |anche |poi )?[a-z]+(at|ut|it|ess|ost|att|ort)[oaie]\b|\b(pront|sistemat|preparat)[oaie]\b/;
+const NOME_BREVE = { carico_rocche: 'Caricare rocche', etichette: 'Etichette', prelievo_filato: 'Prendo filato', carico_filato: 'Carico filato', ordine_filato: 'Ho fatto un ordine', prelievo_rocche: 'Prendo rocche (col palmare)' };
+const DAL_CORRIERE = /\b(dal|dalla|dai|dallo) (corriere|camion|furgone|fornitore|spedizioniere|trasportatore)\b|\bin (consegna|carico)\b/;
 const AIUTO = /\b(aiuto|aiutami|come funziona|come si usa|come si fa|cosa sai fare|cosa puoi fare|che cosa sai fare|istruzioni|guida|spiegami)\b/;
 
 // ── Domande. Le parole «forti» fanno una domanda anche se c'è un verbo («quanti box ho ordinato?»);
@@ -210,13 +224,15 @@ export function capisci(frase, stato, { modo = null } = {}) {
   // «stampa le etichette del carico» resta una richiesta di sole etichette.
   // Dopo un articolo o una preposizione «carico» è un nome («per il carico di stamattina stampami le etichette», «del carico di ieri»):
   // parla di un carico già fatto, e chiede solo le etichette.
-  const NOME_CARICO = /^(il|un|del|al|dal|nel|sul|col|quel|questo|ultimo|primo|secondo|stesso)$/;
-  const doveCarico = w.findIndex((x, i) => /^(carico|carica|caricami|caricare|aggiungo)$/.test(x) && !(x === 'carico' && NOME_CARICO.test(w[i - 1] ?? ''))), doveEtichette = w.findIndex(x => /^(etichett[ae]|stamp[a-z]*)$/.test(x));
+  // (dove sta il verbo del carico lo dice testi.js, la stessa fonte di tutte le altre regole: «per l'altro carico venti etichette» è un nome)
+  const doveCarico = doveCaricoVerbo(w, true), doveEtichette = w.findIndex(x => /^(etichett[ae]|stamp[a-z]*)$/.test(x));
   if (famiglia === 'etichette' && doveCarico >= 0 && doveEtichette > doveCarico) { famiglia = 'carico'; scelta = true; }
   // Senza un verbo riconosciuto le regole di prima non sono scattate: valgono lo stesso. «trenta rocche tornado limone domani» dopo un
   // pulsante grande, «non due box di limone», una frase non capita con «domani» o «rimesse» (che altrimenti andrebbe all'AI): niente.
-  if (!famiglia && (CAMBIA_SENSO.test(t) || sbaglio || w.includes('non') || w.includes('mai'))) return { tipo: 'negazione', dubbio: true, senzaVerbo: true };
+  if (!famiglia && (CAMBIA_SENSO.test(t, modo === 'ordine_filato' ? 'ordine' : null) || sbaglio || w.includes('non') || w.includes('mai'))) return { tipo: 'negazione', dubbio: true, senzaVerbo: true };
   if (!famiglia) {
+    // («Prendo filato» premuto → «due box di nocciola dal corriere»: è merce arrivata anche senza il verbo)
+    if (modo === 'prelievo_filato' && DAL_CORRIERE.test(t)) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, arrivo: true, fornitori: fornitoriDetti(testo, filati) };
     if (modo) return { tipo: 'proposta', proposta: conScelta(daFuori({ op: modo, quantita }, testo), { op: modo, opOk: true }) };
     if (!pf.prodotti.length && !mp.length) return { tipo: 'non_capito' };
     // «ho ricevuto la castagna», «mi hanno portato tre box di castagna»: non dice «arrivato», ma tra le scelte ci va l'arrivo
@@ -240,9 +256,18 @@ export function capisci(frase, stato, { modo = null } = {}) {
     return versoFuori ? { tipo: 'non_capito', voluto: true } : { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita };
   // «ho preso due box di nocciola dal corriere»: preso DAL corriere è merce arrivata, non un prelievo dal magazzino. Si chiede.
   // (anche «ho preso in consegna due box»; non «dal bancale», che sta in magazzino)
-  if (famiglia === 'prelievo' && /\b(dal|dalla|dai|dallo) (corriere|camion|furgone|fornitore|spedizioniere|trasportatore)\b|\bin consegna\b/.test(t))
+  if (famiglia === 'prelievo' && DAL_CORRIERE.test(t))
     return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, arrivo: true, fornitori: fornitoriDetti(testo, filati) };
+  // «ho caricato il carrello con tre box», «tre box caricati sul camion per l'hub»: non è detto che entrino in magazzino. Si chiede.
+  if (famiglia === 'carico' && m === 'filato' && /\b(carrello|carrelli|camion|furgone|furgoncino|muletto|pedana)\b/.test(t))
+    return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita };
   const op = OP[famiglia](m);
+  // UN PULSANTE GRANDE È PREMUTO E LA FRASE DICE UN CARICO, CHE È UN'ALTRA OPERAZIONE: non scelgo io quale delle due. Chiedo. (Dalla
+  // quattordicesima alla diciassettesima passata il difetto grave è stato ogni volta questo: il cartello di un CARICO col pulsante di
+  // un'altra cosa premuto, nato da una parola della frase letta per un verbo. Così, qualunque parola sfugga, a quel cartello non ci si
+  // arriva senza un tocco in più. Le altre operazioni dette col loro verbo, «prendo due box…», restano com'erano.)
+  if (modo && op !== modo && (op === 'carico_filato' || op === 'carico_rocche'))
+    return { tipo: 'cosa_fare', materia: m, frase: testo, quantita, domanda: 'Cosa vuoi fare?', voci: [modo, op].map(o => ({ op: o, testo: NOME_BREVE[o] ?? o })) };
   const p = daFuori({ op, quantita }, testo);
   return { tipo: 'proposta', proposta: scelta ? conScelta(p, { op, opOk: true }) : p };
 }

@@ -398,7 +398,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   //    stessi controlli di ogni altra proposta, e di suo non conferma e non registra niente. Se non c'è, non risponde o risponde
   //    male, si fa quello che si faceva senza (altrimenti).
   // conVerbo: la domanda aveva dentro anche un verbo di operazione («ho fatto trenta rocche…, dove le metto?»).
-  async function conAI(testo, cosa, altrimenti, proposta = null, conVerbo = false) {
+  async function conAI(testo, cosa, altrimenti, proposta = null, conVerbo = false, servonoSchede = false) {
     if (!ai || occupato || chiesteAI.has(testo)) return altrimenti();
     chiesteAI.add(testo);
     occupato = true;
@@ -419,7 +419,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       // (dal 05/12 la nota scritta si mostra SEMPRE che c'è, anche quando nella domanda c'era un'operazione: è il solo posto dove lui
       //  trova la risposta dell'AI. Passa da un filtro suo, notaScritta in ai.js, e non va mai alla voce.)
       const scritta = typeof r.nota === 'string' && r.nota ? `L'assistente dice: «${r.nota}»` : '';
-      if (!elenco.length && !scritta) return altrimenti();
+      if (!elenco.length && (!scritta || servonoSchede)) return altrimenti();
       nuova(); modo = null;
       const testa = conVerbo ? 'Non ho registrato niente: l\'ho presa per una domanda.' : elenco.length ? 'Ecco cosa ho trovato.' : 'Su questo non ho numeri da leggerti.';
       const dire = [testa, elenco.length ? lettura : 'Guarda la nota scritta qui sotto.'].filter(Boolean).join(' ');
@@ -1173,10 +1173,13 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
           const adatte = a.opzioni.filter(o => (c.tipo === 'si' ? /^s[iì](?![a-zà-ù])/i : /^no(?![a-zà-ù])/i).test(o.testo));
           return adatte.length === 1 ? adatte[0].fn() : ripeti('Tocca una delle scelte.');
         }
-        const o = sceltaDetta(testo, a.opzioni);
+        // una risposta che comincia con «no» non sceglie mai un pulsante «Sì» («no, il verde» a «Ho capito Thai Sublime Verde. È giusto?»)
+        const o = sceltaDetta(testo, /^no\b/.test(norm(testo)) ? a.opzioni.filter(x => !/^s[iì](?![a-zà-ù])/i.test(x.testo)) : a.opzioni);
         // la parola detta è l'inizio di PIÙ scelte («filato» con «Filato che prendo» e «Filato che carico»): non ne scelgo una io e non
         // butto via la domanda. Si tocca.
-        if (!o && a.opzioni.filter(x => (norm(x.testo) + ' ').startsWith(norm(testo) + ' ')).length > 1) return ripeti('Tocca una delle scelte.');
+        // (si guardano le parole che contano: «il filato», «è filato» valgono come «filato»)
+        const utile = norm(testo).split(' ').filter(x => x && !/^(il|la|lo|l|i|le|gli|e|un|una|del|della|di|quello|quella)$/.test(x)).join(' ');
+        if (!o && utile && a.opzioni.filter(x => (norm(x.testo) + ' ').startsWith(utile + ' ')).length > 1) return ripeti('Tocca una delle scelte.');
         if (o?.scaffaleNonTraLeScelte) return a.proposta ? consumata(() => vai(conScelta(a.proposta, { scaffale: o.scaffaleNonTraLeScelte })))
           : ripeti(`${o.scaffaleNonTraLeScelte} non è tra le scelte.`, 'Tocca una delle scelte.');
         if (o) return consumata(o.fn);
@@ -1256,7 +1259,10 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // c'è o non sa, resta la risposta del programma, come prima.
         const precisa = ((c.quale === 'finendo' || c.quale === 'produrre') && (nominaQualcosa(testo) || fornitoriDetti(testo, S().prodotti ?? []).length > 0))
           || (c.quale === 'arrivare' && /\b(da quanto|quanto tempo|ultima volta|ultimo arrivo|quando e arrivat[oaie]|quando sono arrivat[oaie]|mai arrivat[oaie])\b/.test(norm(testo)));
-        return (c.quale === 'altro' || precisa) && !(a && ['numero', 'scaffale', 'partita'].includes(a.tipo)) ? conAI(testo, 'domanda', () => rispondi(c), null, c.conVerbo) : rispondi(c);
+        // (la domanda precisa non passa dall'AI con un cartello, una domanda o la lista di un arrivo aperti; e se l'AI non porta schede
+        //  resta la risposta del programma: una sua frase da sola non la sostituisce)
+        const precisaQui = precisa && !aiFerma && c.quale !== 'altro';
+        return (c.quale === 'altro' || precisaQui) && !(a && ['numero', 'scaffale', 'partita'].includes(a.tipo)) ? conAI(testo, 'domanda', () => rispondi(c), null, c.conVerbo, precisaQui) : rispondi(c);
       }
       case 'negazione': {
         if (a && c.senzaVerbo) return ripeti('Non ho capito.', 'Riprova con altre parole, oppure tocca una delle scelte.');

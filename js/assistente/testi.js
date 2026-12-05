@@ -215,18 +215,23 @@ const VERBI = {
 };
 // «prodotto» è un verbo di carico solo dopo «ho», «abbiamo» («ho prodotto trenta rocche»); da solo è un nome («il prodotto finito»)
 const haProdotto = (w, i) => /^prodott[oai]$/.test(w[i]) && /^(ho|abbiamo|ha|hanno)$/.test(w[i - 1] ?? '');
-// Il CARICO è detto col suo verbo? «carico», «carica», «ho caricato», «aggiungo»… Non «il carico», «per il carico dell'hub» (dopo un
-// articolo o una preposizione è un nome) e non «fatto» o «prodotto»: il filato non si fa e non si produce, e una frase così può voler
-// dire che l'ha preso, lavorato o ordinato. Serve a non fare mai un CARICO DI FILATO da un verbo debole (tre passate di fila il grave
-// era un vicino di questa regola: per questo sta in un posto solo).
-const NOME_CARICO_ = /^(il|un|del|al|dal|nel|sul|col|quel|questo|ultimo|primo|secondo|stesso|per|di)$/;
-export function caricoComeVerbo(frase) {
-  const w = norm(frase).split(' ').filter(Boolean);
-  return w.some((x, i) => /^(caricato|caricata|caricati|caricate|caricare|carica|caricami|aggiungo|aggiunto|aggiunta|aggiunte|aggiunti)$/.test(x) || (x === 'carico' && !NOME_CARICO_.test(w[i - 1] ?? '')));
+// «CARICO / CARICA» è un VERBO solo in una posizione sicura: è la prima parola della frase, oppure viene dopo una delle parole qui sotto
+// («io carico», «li carico», «poi carico», «e carico», «oggi carico», «sì carico»). In ogni altro posto è un nome o un aggettivo («il
+// solito carico», «a carico dell'hub», «tre box, carico di oggi», «verde carico») e NON fa un'operazione di carico. Le forme che sono
+// solo verbo («caricato», «caricare», «caricami», «aggiungo») valgono dovunque. È un elenco di forme AMMESSE, non di parole che fermano:
+// quattro passate di fila il difetto grave è stato un «carico» nome letto come verbo. Vale alla fonte (operazioneDetta), così tutte le
+// regole che vengono dopo leggono la stessa cosa.
+const PRIMA_DEL_VERBO = new Set(['io', 'lo', 'li', 'la', 'le', 'ne', 'ci', 'poi', 'ora', 'adesso', 'allora', 'ecco', 'e', 'anche', 'quindi', 'che', 'oggi', 'stamattina', 'si', 'ok']);
+const caricoInPosizione = (w, i) => /^(carico|carica)$/.test(w[i]) && (i === 0 || PRIMA_DEL_VERBO.has(w[i - 1]));
+// dove sta, nella frase, il verbo del carico (-1 se non c'è). soloOra: solo le forme che dicono «lo faccio adesso» (non «caricato»)
+export function doveCaricoVerbo(w, soloOra = false) {
+  return w.findIndex((x, i) => caricoInPosizione(w, i) || (soloOra ? /^(caricami|caricare|aggiungo)$/ : /^(caricato|caricata|caricati|caricate|caricare|caricami|aggiungo|aggiunto|aggiunta|aggiunte|aggiunti)$/).test(x));
 }
+// Il carico è detto col suo verbo? Non valgono «fatto» e «prodotto»: il filato non si fa e non si produce.
+export function caricoComeVerbo(frase) { return doveCaricoVerbo(norm(frase).split(' ').filter(Boolean)) >= 0; }
 export function operazioneDetta(frase) {
   const w = norm(frase).split(' ').filter(Boolean);
-  const eVerbo = (k, t, i) => VERBI[k].test(t) || (k === 'carico' && haProdotto(w, i));
+  const eVerbo = (k, t, i) => (VERBI[k].test(t) && !(k === 'carico' && /^(carico|carica)$/.test(t) && !caricoInPosizione(w, i))) || (k === 'carico' && haProdotto(w, i));
   const trovate = Object.keys(VERBI).filter(k => w.some((t, i) => eVerbo(k, t, i)));
   const parole = w.filter((t, i) => Object.keys(VERBI).some(k => eVerbo(k, t, i)));
   let f = trovate;

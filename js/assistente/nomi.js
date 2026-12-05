@@ -31,7 +31,7 @@ function ascolto(frase) {
   const w = norm(frase).split(' ').filter(Boolean).map(t => suono(ALIAS[t] ?? t)).filter(Boolean);
   const coppie = w.slice(0, -1).map((t, i) => t + w[i + 1]);
   const tutte = new Set([...w, ...coppie]), radici = new Set([...tutte].map(radice));
-  const lunghe = w.filter(t => t.length > 1);                                // come le parole dei colori (senza «d» di «becco d'oca»)
+  const lunghe = w.filter(t => t.length > 1 || t === 'e' || t === 'o');      // come le parole dei colori (senza «d» di «becco d'oca»); «e» e «o» restano: separano due colori («petrolio e nero»)
   const ugualeColore = (t, c) => t === c || radice(t) === radice(c);
   return {
     colore: t => tutte.has(t) || radici.has(radice(t)),                                   // i colori sono parole comuni: uguali, o con la finale diversa
@@ -39,6 +39,8 @@ function ascolto(frase) {
     // L'ordine non conta («fucsia fluo» è sia il «Fuxia Fluo» del Pandoro sia il «Fluo Fuxia» del Thai Sublime: poi decide il tipo detto).
     coloreIntero: c => c.length === 1 ? (tutte.has(c[0]) || radici.has(radice(c[0])))
       : lunghe.some((_, i) => { const f = lunghe.slice(i, i + c.length); return f.length === c.length && c.every(x => f.some(y => ugualeColore(y, x))) && f.every(y => c.some(x => ugualeColore(y, x))); }),
+    // …ma se le parole sono dette all'incontrario («oro beige» per il Beige Oro) il prodotto va chiesto, non dato per buono
+    coloreInOrdine: c => c.length === 1 || lunghe.some((_, i) => c.every((x, k) => lunghe[i + k] !== undefined && ugualeColore(lunghe[i + k], x))),
     nome: t => tutte.has(t) || (t.length >= 5 && [...tutte].some(f => f.length >= 5 && distanza(f, t) <= (t.length >= 9 ? 2 : 1))),   // i nomi propri il microfono li storpia: una lettera di scarto
   };
 }
@@ -69,7 +71,10 @@ export function paroleNonSentite(frase, righe, filati) {
  */
 const DOPO_UN_NOME = new Set(('partita partite scaffale scaffali nuova nuovo nuove oggi ieri adesso stamattina stamani stasera domani grazie favore piacere anche ancora dopo prima '
   + 'stampa stampami stampare etichetta etichette arriva arrivano arrivato arrivata arrivati arrivate consegna quante quanti quanto dove come quando sono erano fatto fatta fatti fatte finito finita finiti finite '
-  + 'pronto pronta pronti pronte tutto tutta tutti tutte rocca rocche filato cordino colore tipo indorama ordine ordinato hub cliente macchina macchine magazzino').split(' '));
+  + 'pronto pronta pronti pronte tutto tutta tutti tutte rocca rocche filato cordino colore tipo indorama ordine ordinato hub cliente macchina macchine magazzino '
+  + 'nello nella nell negli nelle sullo sulla sugli sulle dello della dell degli delle dallo dalla dagli dalle allo alla agli alle quello quella quelle quelli questo questa questi queste '
+  + 'ecco allora appena subito bene sempre solito solita posto altro altra altre altri dietro davanti sopra sotto vicino primo prima secondo seconda terzo ultimo ultima nuovi vecchio vecchia vecchi vecchie '
+  + 'perche cosa confermo perfetto urgente urgenti mettile mettila mettilo mettili metti messo messa messe messi presto tardi circa quasi forse molto poco tanto troppo senza verso dentro fuori').split(' '));
 const NUMERO_DETTO = /^(\d+|zero|un[oa]?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|(venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|cento|duecento|trecento|mille)[a-z]*)$/;
 export function nomeIncerto(frase, g, righe, filati) {
   const w = norm(frase).split(' ').filter(Boolean);
@@ -119,7 +124,9 @@ export function prodottiDetti(frase, righe) {
   const meglio = Math.max(...colorati.map(g => tipo(g.nome).punti));
   let scelti = colorati.filter(g => tipo(g.nome).punti === meglio);
   if (meglio > 0 && scelti.some(g => tipo(g.nome).intero)) scelti = scelti.filter(g => tipo(g.nome).intero);   // «tai vanity» è il Vanity, non il Vanity Sfumato
-  return { prodotti: scelti, dubbio: migliorTipo > meglio, coloreDetto };
+  // (un colore di più parole riconosciuto solo all'incontrario è un dubbio: «Ho capito X. È giusto?»)
+  const alContrario = coloreDetto && scelti.some(g => { const c = pezzi(g.colore); return c.length > 1 && !A.coloreInOrdine(c); });
+  return { prodotti: scelti, dubbio: migliorTipo > meglio || alContrario, coloreDetto };
 }
 
 // Un filato si chiama col nome o con quello tra parentesi: «CASTAGNA (CAFFE')» è sia castagna sia caffè

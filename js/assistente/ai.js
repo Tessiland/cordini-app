@@ -58,26 +58,32 @@ const diceFatto = frase => { const t = norm(frase).replace(DI_LUI, ' '); return 
 // registrato niente: è solo una risposta». Per questo il filtro è più largo di quello qui sopra: non passano i numeri (li dà solo il
 // programma) e le frasi in cui l'AI dice che LEI, o il programma, ha fatto qualcosa. «Il prodotto segnato senza ricetta», «non risulta
 // nessun carico registrato» passano: parlano del magazzino, non di una cosa appena fatta.
-const HA_FATTO_LEI = /\b(ho|abbiamo) (gia |appena |ora |adesso )?(registrat|caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt|fatt|segnat|salvat|annullat|stampat|aggiunt|tolt|sistemat|inserit|aggiornat)|\b(e stat[oa]|sono stat[ie]) (gia |appena |ora |adesso )?(registrat|caricat|prelevat|ordinat|salvat|annullat|stampat|aggiunt|inserit|aggiornat|sistemat)|\bbuon fine\b|\boperazione (completat|eseguit|riuscit|effettuat)[oaie]\b|\bentrat[oaie] in magazzino\b|^(ok|okay|fatto|fatta|sistemat[oaie]|registrat[oaie]|caricat[oaie]|perfetto)\b/;
+const HA_FATTO_LEI = /\b(ho|abbiamo) (gia |appena |ora |adesso )?(registrat|caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt|fatt|segnat|salvat|annullat|stampat|aggiunt|tolt|sistemat|inserit|aggiornat)|\b(e stat[oa]|sono stat[ie]) (gia |appena |ora |adesso )?(registrat|caricat|prelevat|ordinat|salvat|annullat|stampat|aggiunt|inserit|aggiornat|sistemat|segnat|fatt)|\bbuon fine\b|\boperazione (completat|eseguit|riuscit|effettuat)[oaie]\b|\bentrat[oaie] in magazzino\b|^(ok|okay|fatto|fatta|sistemat[oaie]|registrat[oaie]|caricat[oaie]|perfetto)\b/;
 // (dal giro dopo la sedicesima passata: la nota è severa QUANTO il filtro della frase, guardata una frase per volta. Di una frase che
 //  suona come un «fatto» si salva solo quella in cui il participio è negato da vicino («non è segnato chi…», «non risulta nessun carico
 //  registrato») o è seguito da «senza» («il prodotto segnato senza ricetta»): parlano del magazzino. Le frasi che non passano si tolgono,
 //  le altre restano.)
-const NEGATO = /\b(non|mai|nessun[oa]?|niente|nulla)\b(?: [a-z]+){0,5}$/;
+// (dalla diciassettesima passata: la negazione deve stare nello STESSO pezzo di frase del participio, cioè senza una virgola o i due
+//  punti in mezzo, ed entro tre parole: «Non preoccuparti, il carico è registrato» non passa. Se il PRIMO participio del pezzo è negato
+//  così, il pezzo è una frase negativa e passa tutto («non è segnato chi ha fatto i prelievi»). «senza» salva solo davanti a una cosa del
+//  magazzino: «segnato senza ricetta», non «registrato senza problemi».)
+const NEGATO = /\b(non|mai|nessun[oa]?|niente|nulla)\b(?: [a-z]+){0,3}$/;
+const SENZA_COSA = /^senza (la |il |lo |l |una |un )?(ricetta|partita|scaffale|codice|descrizione|colore|ubicazione|soglia|fornitore|filato|data)\b/;
+const pezzoSicuro = pezzo => {
+  const t = norm(pezzo).replace(DI_LUI, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return true;
+  const trovati = [];
+  for (const re of [DICE_FATTO, PARTICIPI]) { const g = new RegExp(re.source, 'g'); for (let m; (m = g.exec(t));) { trovati.push(m); if (m[0] === '') g.lastIndex++; } }
+  if (!trovati.length) return true;
+  trovati.sort((a, b) => a.index - b.index);
+  const primo = trovati[0];
+  if (NEGATO.test(t.slice(0, primo.index).trim())) return true;                // il pezzo è una frase negativa
+  return trovati.every(m => SENZA_COSA.test(t.slice(m.index + m[0].length).trim()));
+};
 const fraseSicura = s => {
-  const t = norm(s);
-  if (!t) return false;
-  if (haNumeri(s) || HA_FATTO_LEI.test(t)) return false;
-  const senzaLui = t.replace(DI_LUI, ' ');
-  for (const re of [DICE_FATTO, PARTICIPI]) {
-    const g = new RegExp(re.source, 'g');
-    for (let m; (m = g.exec(senzaLui));) {
-      const prima = senzaLui.slice(0, m.index).trim(), dopo = senzaLui.slice(m.index + m[0].length).trim();
-      if (!NEGATO.test(prima) && !/^senza\b/.test(dopo)) return false;
-      if (m[0] === '') g.lastIndex++;
-    }
-  }
-  return true;
+  if (!norm(s)) return false;
+  if (haNumeri(s) || HA_FATTO_LEI.test(norm(s))) return false;
+  return String(s).split(/[,;:]/).every(pezzoSicuro);
 };
 const notaScritta = frase => {
   const pezzi = String(frase).split(/(?<=[.!?;])\s+/).map(s => s.trim()).filter(Boolean);
