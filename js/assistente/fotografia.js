@@ -100,23 +100,38 @@ export function cosaStaFinendo(stato, adesso = Date.now()) {
   return { dire, sotto: sottoAnomalie(q), elenco };
 }
 
-// ── Risposta pronta 2: cosa mettere in produzione
+// ── Risposta pronta 2: cosa mettere in produzione (il consiglio del giorno: «cosa devo fare oggi?»)
+// Guarda UN MESE avanti (dal 05/12/2026, Giovanni: «un elenco parlato di cordini che in funzione del consumo stanno per finire e che si
+// devono produrre»): i prodotti che si vendono e hanno scorta per meno di SETTIMANE_PRODUZIONE settimane, dal più urgente. Per ognuno
+// dice quante rocche servono per arrivare a un mese di scorta (arrotondate alla decina: è un minimo, non un ordine) e se il filato c'è.
+// Prima c'erano solo i finiti e quelli sotto le due settimane: sul magazzino vero era un nome solo.
+export const SETTIMANE_PRODUZIONE = 4;
+const decina = n => Math.ceil(n / 10) * 10;
 export function cosaProdurre(stato, adesso = Date.now()) {
   const q = quadro(stato, adesso), gruppi = [...perProdotto(stato, q).values()];
-  const urgenti = gruppi.filter(g => g.stato === 'finito' || g.stato === 'sta_finendo')
+  const daFare = gruppi.filter(g => g.rotazione > 0 && g.settimaneStock < SETTIMANE_PRODUZIONE)
     .sort((a, b) => (a.settimaneStock - b.settimaneStock) || (b.rotazione - a.rotazione));
-  const siPuo = urgenti.filter(g => g.producibilita > 0);
-  const nonSo = urgenti.filter(g => g.producibilita === null);
-  const fermi = urgenti.filter(g => g.producibilita === 0);
+  const servono = g => decina(Math.max(1, g.rotazione * SETTIMANE_PRODUZIONE - g.stock));
+  const siPuo = daFare.filter(g => g.producibilita > 0);
+  const nonSo = daFare.filter(g => g.producibilita === null);
+  const fermi = daFare.filter(g => g.producibilita === 0);
   const riga = (g, tono) => ({ titolo: g.nome, numero: String(g.stock), unita: 'rocche', tono,
-    dettaglio: `${g.stock === 0 ? 'finito' : `bastano per ${sett(g.settimaneStock)}`} · ne escono ${perSettDetto(g.rotazione)} a settimana · ${notaFilato(g, q)}` });
+    dettaglio: `${g.stock === 0 ? 'finito' : `bastano per ${sett(g.settimaneStock)}`} · ne escono ${perSettDetto(g.rotazione)} a settimana · per un mese ne servono ${g.stock === 0 ? '' : 'altre '}${servono(g)} · ${notaFilato(g, q)}` });
   const elenco = [...siPuo.map(g => riga(g, 'verde')), ...nonSo.map(g => riga(g, 'ambra')), ...fermi.map(g => riga(g, 'rosso'))];
-  let dire;
-  if (!urgenti.length) dire = 'Adesso non c\'è niente di urgente da produrre.';
-  else if (siPuo.length) dire = `Per primo ${siPuo[0].nome}: ${siPuo[0].stock === 0 ? 'è finito' : 'sta finendo'} e il filato c'è.` + (siPuo.length > 1 ? ` Poi ${elencoBreve(siPuo.slice(1).map(g => g.nome))}.` : '');
-  else if (nonSo.length) dire = `Servirebbe ${elencoBreve(nonSo.map(g => g.nome))}, ma non so dirti se il filato basta.`;
-  else dire = `Servirebbe ${elencoBreve(fermi.map(g => g.nome))}, ma manca il filato.`;
-  return { dire, sotto: sottoAnomalie(q), elenco };
+  const nomi = l => elencoBreve(l.map(g => g.nome));
+  const come = g => (g.stock === 0 ? 'è finito' : g.settimaneStock < SOGLIA_URGENTE ? 'sta finendo' : `basta per ${sett(g.settimaneStock)}`);
+  const frasi = [];
+  if (!daFare.length) frasi.push('Adesso non c\'è niente da produrre: quello che si vende basta per almeno un mese.');
+  else if (siPuo.length) {
+    frasi.push(`Per primo ${siPuo[0].nome}: ${come(siPuo[0])} e il filato c'è. Ne servono almeno ${servono(siPuo[0])}.` + (siPuo.length > 1 ? ` Poi ${nomi(siPuo.slice(1))}.` : ''));
+    if (fermi.length) frasi.push(`Manca il filato per ${nomi(fermi)}.`);
+    if (nonSo.length) frasi.push(`Per ${nomi(nonSo)} non so dirti se il filato basta.`);
+  } else if (nonSo.length) {
+    frasi.push(`Servirebbe ${nomi(nonSo)}, ma non so dirti se il filato basta.`);
+    if (fermi.length) frasi.push(`Manca il filato per ${nomi(fermi)}.`);
+  } else frasi.push(`Servirebbe ${nomi(fermi)}, ma manca il filato.`);
+  const base = daFare.length ? 'Guardo un mese avanti, sulle uscite degli ultimi due mesi. Le rocche che servono sono il minimo per arrivare a un mese di scorta.' : '';
+  return { dire: frasi.join(' '), sotto: [base, sottoAnomalie(q)].filter(Boolean).join(' '), elenco };
 }
 
 // Quando è prevista la consegna di una riga d'ordine: la data, se c'è; altrimenti la nota scritta sul filato
