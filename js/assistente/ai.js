@@ -46,7 +46,7 @@ const NON_NUMERI = new Set(['uno']);                                          //
 // (anche le quantità dette senza numero: «un paio», «una dozzina», «mezza scatola», «il doppio»)
 const QUANTITA_A_PAROLE = /\b(paio|coppia|dozzin[ae]|decin[ae]|ventin[ae]|trentin[ae]|quarantin[ae]|cinquantin[ae]|centinai[oa]|migliai[oa]|mezz[oaie]|meta|doppi[oa]|tripl[oa]|terzo|quarto|zero|poc[oaieh]+|parecch[a-z]*|esaurit[a-z]*|ce n e (piu )?nessun[oa]?|nessun[oa]? (rocc[a-z]*|box|chil[oi]))\b/;
 const haNumeri = testo => /\d/.test(testo) || QUANTITA_A_PAROLE.test(norm(testo)) || norm(testo).split(' ').some(x => !NON_NUMERI.has(x) && numero(x) !== null);
-const DICE_FATTO = /\b(fatto|fatta|registrat[oaie]|segnat[oaie]|salvat[oaie]|annullat[oaie]|stampat[oaie]|aggiunt[oaie]|tolt[oaie]|eseguit[oaie]|completat[oaie]|effettuat[oaie]|aggiornat[oaie]|inserit[oaie]|confermat[oaie]|a posto)\b|\b(ho|abbiamo|e stato|e stata|sono stat[ie]) (gia |appena |ora |adesso )?(caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt)/;
+const DICE_FATTO = /\b(fatto|fatta|registrat[oaie]|segnat[oaie]|salvat[oaie]|annullat[oaie]|stampat[oaie]|aggiunt[oaie]|tolt[oaie]|eseguit[oaie]|completat[oaie]|effettuat[oaie]|aggiornat[oaie]|inserit[oaie]|confermat[oaie]|sistemat[oaie]|entrat[oaie]|a posto|buon fine|ok|okay)\b|\b(ho|abbiamo|e stato|e stata|sono stat[ie]) (gia |appena |ora |adesso )?(caricat|prelevat|pres[oaie]\b|ordinat|mess[oaie]\b|scritt)/;
 // Anche i participi da soli («rocche caricate», «prelievo effettuato») suonano come un «fatto». Detti di LUI invece vanno bene («ieri hai
 // caricato il beige»): quelli si tolgono prima di guardare.
 // (solo «hai / avete», e mai con «registrato», «segnato», «fatto»: «il programma ha registrato il carico», «hai registrato…» sono
@@ -101,7 +101,7 @@ export function leggiEsito(esito, quadro, stato, adesso = Date.now()) {
   }
 
   if (esito.tipo === 'risposta') {
-    const frase = typeof esito.risposta === 'string' ? esito.risposta.replace(/[*_#`<>|]/g, '').replace(/\s+/g, ' ').trim() : '';
+    const frase = typeof esito.risposta === 'string' ? esito.risposta.replace(/[*_#`<>|«»“”"]/g, '').replace(/\s+/g, ' ').trim() : '';
     if (!frase || frase.length > MASSIMO.risposta) return niente('risposta');
     const sigle = lista(esito.schede).filter(cosa).slice(0, MASSIMO.schede);
     const elenco = sigle.map(s => scheda(cosa(s).tipo, cosa(s).id, stato, adesso)).filter(Boolean);

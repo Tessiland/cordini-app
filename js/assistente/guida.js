@@ -23,7 +23,7 @@ export const GUIDA = [
   { ico: '↩️', titolo: 'Ho sbagliato',
     testo: 'In basso c\'è sempre l\'ultima cosa che hai fatto, con il pulsante «Annulla». Rimette i numeri come prima. Vale per l\'ultima operazione di oggi.' },
   { ico: '❓', titolo: 'Le domande',
-    testo: 'Puoi chiedermi cosa sta finendo, cosa mettere in produzione, cosa deve arrivare, e quanto c\'è di un prodotto o di un filato. Puoi farmi anche altre domande sul magazzino: provo a rispondere, e sotto la risposta trovi sempre le schede coi numeri presi dal magazzino.',
+    testo: 'Puoi chiedermi cosa sta finendo, cosa mettere in produzione, cosa deve arrivare, e quanto c\'è di un prodotto o di un filato. Puoi farmi anche altre domande sul magazzino: provo a rispondere. A voce ti leggo solo i numeri presi dal magazzino; se c\'è una nota in più la trovi scritta sotto la risposta. Con una domanda non registro mai niente.',
     esempi: ['quante rocche ci sono di thai sublime nero?', 'quando arriva il caffè di Indorama?'] },
   { ico: '📱', titolo: 'Le rocche si prelevano col palmare',
     testo: 'Da qui le rocche si caricano soltanto. Per prelevarle si usa il palmare, che dice cosa prendere e in quale scaffale.' },

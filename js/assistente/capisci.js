@@ -42,7 +42,11 @@ const DOPO = /\b(domani|domattina|dopodomani|piu tardi|piu avanti|stasera|stanot
 const DISFATTA = /\b(rimess[oaie]|rimett[a-z]*|ridat[oaie]|riportat[oaie]|restituit[oaie]|res[oaie]|rimandat[oaie]|indietro|buttat[oaie]|scartat[oaie]|difettos[oaie]|rott[oaie])\b/;
 // Per un ordine il tempo che non ferma è quello della consegna («ho ordinato tre box, arrivano venerdì»): l'ordine dev'essere già fatto
 // («ordinato», senza «ordino / ordinare») e la parola di tempo deve venire dopo. «Domani ordino tre box», «li ordino lunedì» si fermano.
-const tempoDellaConsegna = t => /\bordinat[oaie]\b/.test(t) && !/\b(ordino|ordinare|ordiniamo|ordinero)\b/.test(t) && t.search(DOPO) > t.search(/\bordinat[oaie]\b/);
+// («ho fatto / mandato / spedito l'ordine» vale come «ho ordinato». Per «fatto» serve l'articolo: «ho fatto ordine sullo scaffale» è
+// riordinare. Con «anzi» la frase si corregge da sola («ho ordinato tre box, anzi no, domani»): si ferma.)
+const ORDINE_FATTO = /\b(fatt[oa] (un |l |il )|(mandat|spedit)[oa] (un |l |il )?)ordine\b/;
+const HA_ORDINATO = /\bordinat[oaie]\b|\b(fatt[oa] (un |l |il )|(mandat|spedit)[oa] (un |l |il )?)ordine\b/;
+const tempoDellaConsegna = t => HA_ORDINATO.test(t) && !/\b(ordino|ordinare|ordiniamo|ordinero|anzi)\b/.test(t) && t.search(DOPO) > t.search(HA_ORDINATO);
 const CAMBIA_SENSO = { test: (t, famiglia = null) => DISFATTA.test(t) || (DOPO.test(t) && !(famiglia === 'ordine' && tempoDellaConsegna(t))) };
 // Una domanda che ha dentro una cosa fatta anche senza un verbo che conosco («ho messo trenta rocche in a b sette, va bene?», «ne ho
 // preparate trenta», «sono pronte, dove le metto»): conta come una domanda con un'operazione dentro.
@@ -136,7 +140,7 @@ export function capisci(frase, stato, { modo = null } = {}) {
   const comandoIntero = !!d.operazione && d.operazione !== 'arrivo' && (pf.prodotti.length > 0 || mp.length > 0) && quantita != null && primoVerbo >= 0 && primoVerbo < doveDomanda
     && !/\?\s*$/.test(testo) && L.numeri.some(n => n.ruolo === 'quantita' && n.conUnita);   // scritta col «?» resta una domanda; «ho fatto due conti» non è una quantità
   if (!comandoIntero && (/\?\s*$/.test(testo) || forte || (DOMANDA_DEBOLE.test(t) && !d.operazione))) {
-    const quale = qualeDomanda(t), conVerbo = !!d.operazione || OPERAZIONE_SENZA_VERBO.test(t) || L.numeri.some(n => n.ruolo === 'quantita' && n.conUnita);
+    const quale = qualeDomanda(t), conVerbo = !!d.operazione || OPERAZIONE_SENZA_VERBO.test(t) || L.numeri.some(n => n.ruolo === 'quantita');   // anche senza unità: «ne ho trenta nuove…, va bene?»
     const m = materia(testo, t, null, attivi, filati, pf, mp, L);
     const suPF = m !== 'filato' && pf.prodotti.length >= 1 && pf.prodotti.length <= 3 ? pf.prodotti : [];
     const suMP = m !== 'rocche' && mp.length >= 1 && mp.length <= 3 ? mp : [];
@@ -162,7 +166,12 @@ export function capisci(frase, stato, { modo = null } = {}) {
   const versoFuori = /\b(hub|cliente|clienti)\b/.test(t);
   // («Indorama ha spedito l'ordine», «è pronto l'ordine di Giletti» sono invece un ordine che c'è già: non uno nuovo)
   const mandatoDaLui = /\b(ho|abbiamo) (gia |appena )?(mandat|spedit)[oaie]\b/.test(t) && fornitoriDetti(testo, filati).length > 0;
-  const ordineCheEsce = versoFuori || (/\b((spedit|mandat|ritirat|preparat|pront)[oaie]|partit[oi])\b/.test(t) && !mandatoDaLui);
+  const esce = /\b((spedit|mandat|ritirat|preparat|pront)[oaie]|partit[oi])\b/.test(t);
+  // Con un pulsante grande premuto (non quello dell'ordine) «…per l'ordine dell'hub», senza un verbo che dica che l'ordine esce, dice
+  // solo a cosa serve la merce: vale il pulsante («Prendo filato» → «tre box di nero per l'ordine dell'hub» è un prelievo).
+  // («consegnati / portati» all'hub o al cliente li ha già fermati la regola di portatoDaMe, qui sopra)
+  const soloPerDire = versoFuori && !!modo && modo !== 'ordine_filato' && !esce;
+  const ordineCheEsce = (versoFuori && !soloPerDire) || (esce && !mandatoDaLui);
   if (ordineCheEsce && doveArrivo < 0 && d.operazione === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t)) return { tipo: 'non_capito', voluto: true };
   if (doveArrivo >= 0 && doveOrdine >= 0) {
     if (doveArrivo > doveOrdine) return { tipo: 'cosa_fare', materia: 'filato', frase: testo, quantita, domanda: 'È merce arrivata, o un ordine che hai fatto?', fornitori: fornitoriDetti(testo, filati),
@@ -171,7 +180,7 @@ export function capisci(frase, stato, { modo = null } = {}) {
   }
   // La sola parola «ordine» non fa un ordine nuovo («due box di limone per l'ordine»): serve «ordinato / ordino / ordinare», oppure
   // «ho fatto / mandato / spedito un ordine». Senza, vale il pulsante grande se è premuto; altrimenti si chiede cosa fare.
-  if (famiglia === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t) && !/\b(fatt|mandat|spedit)[oa] (un |l |il )?ordine\b/.test(t)) famiglia = null;
+  if (famiglia === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t) && !ORDINE_FATTO.test(t)) famiglia = null;
   // «non ho preso…», «non ho caricato…», «ho sbagliato a caricare…»: non si registra niente
   // (gli arrivi al negativo li legge il dialogo, riga per riga)
   // («mi hanno portato l'ordine sbagliato», «ho caricato le rocche sbagliate»: racconta un errore, non c'è niente da registrare)

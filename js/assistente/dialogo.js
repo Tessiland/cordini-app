@@ -377,8 +377,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       if (!elenco.length && !scritta) return altrimenti();
       nuova(); modo = null;
       const dire = conVerbo ? ['Non ho registrato niente: l\'ho presa per una domanda.', lettura].filter(Boolean).join(' ')
-        : elenco.length ? ['Ecco cosa ho trovato.', lettura].filter(Boolean).join(' ') : 'Nel programma non ho trovato niente su questo.';
-      return scena({ tipo: 'elenco', dire, sotto: [scritta, 'Non ho registrato niente: è solo una risposta.'].filter(Boolean).join(' · '), elenco, pulsanti: [casaP()] });
+        : elenco.length ? ['Ecco cosa ho trovato.', lettura].filter(Boolean).join(' ') : 'Su questo non ho numeri da leggerti. Guarda la nota scritta qui sotto.';
+      return scena({ tipo: 'elenco', dire, sotto: ['Non ho registrato niente: è solo una risposta.', scritta].filter(Boolean).join(' · '), elenco, pulsanti: [casaP()] });
     }
     if (cosa === 'domanda') return altrimenti();                             // una domanda non diventa mai un'operazione
     const p = r.proposta ?? {}, pf = Array.isArray(p.candidatiPF) ? p.candidatiPF : [], mp = Array.isArray(p.candidatiMP) ? p.candidatiMP : [];
@@ -409,9 +409,10 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   // soggetto: la riga dell'arrivo di cui si chiede. La risposta può ripeterne il nome («sessanta chili di cuoio») senza per questo
   // diventare una frase nuova.
   // torna: come si torna alla lista dell'arrivo senza perdere le righe (se la risposta parla della riga ma non è un numero).
-  function chiediNumero(dire, ok, unita = 'rocche', sotto, tutti = null, soggetto = null, torna = null) {
+  // vicine: le altre righe dello stesso arrivo (una frase che ne nomina una parla ancora di questo arrivo: si torna alla lista).
+  function chiediNumero(dire, ok, unita = 'rocche', sotto, tutti = null, soggetto = null, torna = null, vicine = []) {
     nuova();
-    attesa = { tipo: 'numero', ok, unita, tutti, soggetto, torna };
+    attesa = { tipo: 'numero', ok, unita, tutti, soggetto, torna, vicine };
     return scena({ tipo: 'numero', dire, sotto: sotto ?? 'Dillo, scrivilo, oppure usa i tasti.', titolo: TITOLO_NUMERO[unita] ?? 'Quantità',
       pulsanti: [...(tutti != null ? [P(`Tutti e ${tutti}`, () => ok(tutti), { stile: 'si' })] : []), ...(torna ? [P('Torna alle righe', torna)] : [])] });
   }
@@ -842,8 +843,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // riga a chili: qui dice i chili; i box in cui sono arrivati glieli chiedo alla conferma
         meno: r.arrivata && r.ordinati > 1
           ? P('Ne sono arrivati meno', () => (r.kg
-            ? chiediNumero(`${r.nome}: quanti chili sono arrivati?`, x => { r.chili = x; r.box = null; return ridisegna(); }, 'chili', `Ordinati: ${r.ordinati} chili.`, null, r, ridisegna)
-            : chiediNumero(`${r.nome}: quanti box sono arrivati?`, x => { r.box = x; return ridisegna(); }, 'box', `Ordinati: ${r.ordinati} box.`, null, r, ridisegna))) : null })),
+            ? chiediNumero(`${r.nome}: quanti chili sono arrivati?`, x => { r.chili = x; r.box = null; return ridisegna(); }, 'chili', `Ordinati: ${r.ordinati} chili.`, null, r, ridisegna, righe.filter(x => x !== r))
+            : chiediNumero(`${r.nome}: quanti box sono arrivati?`, x => { r.box = x; return ridisegna(); }, 'box', `Ordinati: ${r.ordinati} box.`, null, r, ridisegna, righe.filter(x => x !== r)))) : null })),
       pulsanti: [
         ...(n > 0 ? [P(tutto ? 'SÌ, È ARRIVATO TUTTO' : n === 1 ? `Confermo: arrivata 1 riga su ${righe.length}` : `Confermo: arrivate ${n} righe su ${righe.length}`, conferma, { stile: 'si' })] : []),
         ...(n < righe.length ? [P('Segna tutte arrivate', () => { righe.forEach(r => { r.arrivata = true; }); return ridisegna(); })] : []),
@@ -856,7 +857,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     if (e.esito === 'numero') {
       // riga a chili: prima i chili arrivati (col pulsante «Tutti e N»), poi i box in cui sono arrivati
       const r = righe.find(x => x.indice === e.indice), campo = e.campo === 'chili' ? 'chili' : 'box';
-      return chiediNumero(e.domanda, n => { r[campo] = n; return chiudiArrivo(ordine, righe, frase, sicuro); }, e.unita ?? 'box', e.sotto, campo === 'chili' ? (e.tutti ?? null) : null, r, lista);
+      return chiediNumero(e.domanda, n => { r[campo] = n; return chiudiArrivo(ordine, righe, frase, sicuro); }, e.unita ?? 'box', e.sotto, campo === 'chili' ? (e.tutti ?? null) : null, r, lista, righe.filter(x => x !== r));
     }
     if (e.esito === 'conferma') return cartello(e, { seMolto: () => chiudiArrivo(ordine, righe, frase, true), frase, arrivo: true, lista });
     nuova();
@@ -921,7 +922,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       const righe = pf.flatMap(g => g.righe).slice(0, 12);
       const elenco = [...righe.map(x => scheda('pf', x.id, st, t)), ...mp.map(m => scheda('mp', m.id, st, t))].filter(Boolean);
       const frasi = [
-        ...pf.map(g => { const tot = g.righe.reduce((s, x) => s + (x.quantitaRocche ?? 0), 0); return `${nomePF(g)}: ${tot === 1 ? '1 rocca' : `${tot} rocche`}${g.righe.length > 1 ? ` in ${g.righe.length} scaffali` : ''}`; }),
+        ...pf.map(g => { const tot = g.righe.reduce((s, x) => s + (x.quantitaRocche ?? 0), 0); const dove = new Set(g.righe.filter(x => (x.quantitaRocche ?? 0) > 0).map(x => x.ubicazione || '—')).size; return `${nomePF(g)}: ${tot === 1 ? '1 rocca' : `${tot} rocche`}${dove > 1 ? ` in ${dove} scaffali` : ''}`; }),
         ...mp.map(m => `${nomeMP(m)}: ${(m.quantitaDisponibile ?? 0) === 1 ? '1 box' : `${m.quantitaDisponibile ?? 0} box`}`)];
       r = { dire: frasi.join('; ') + '.', sotto: '', elenco };
     } else r = { dire: 'A questa domanda non so ancora rispondere.', sotto: 'Per ora so dirti cosa sta finendo, cosa produrre, cosa deve arrivare e quanto c\'è di un prodotto o di un filato.', elenco: [] };
@@ -1143,16 +1144,26 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // tutti» hanno una parola negativa dentro ma dicono un'altra cosa.
         const nega = /\b(non (e|sono) (ancora )?arrivat[oaie]|non c e|non ci sono|manca|mancano|niente|nulla|nessun[oa]?)\b/.test(norm(risposta))
           && norm(risposta).split(' ').filter(Boolean).every(x => SOLO_NEGA.has(x))
-          && !/\bnon manca(no)? (niente|nulla)\b/.test(norm(risposta));           // «non manca niente» vuol dire che c'è tutto
+          && !/\bnon (ne )?manca(no)?\b|\bnessun[oa]? manca(no)?\b/.test(norm(risposta));   // «non manca», «non manca niente», «nessuno manca» vogliono dire che c'è tutto
         // («non c'è», «non ci sono» detti qui senza punto di domanda sono la risposta, non una domanda sul magazzino)
         // (anche col nome della riga: «il cuoio non c'è», che da solo il programma prenderebbe per «quanto cuoio c'è?»)
-        const eDomanda = c.tipo === 'domanda' && !(nega && ['altro', 'scheda'].includes(c.quale) && !/\?\s*$/.test(testo));
+        // (e qualunque domanda il programma ci legga: «non c'è, manca» da solo sarebbe «cosa sta finendo?». nega vuole già che ogni
+        // parola dica «non arrivata», quindi una domanda vera sul magazzino qui non può essere)
+        const eDomanda = c.tipo === 'domanda' && !(nega && !/\?\s*$/.test(testo));
         if (a.soggetto && a.torna && (norm(risposta) !== norm(testo) || nega) && !leggiFrase(risposta).numeri.length && !eNuova() && !['indietro', 'aiuto', 'annulla'].includes(c.tipo) && !eDomanda) {
           const r = a.soggetto;
           if (nega) { r.arrivata = false; r.box = null; r.chili = null; }
           a.torna();
           if (!nega) { attesa.nonCapita = true; return ripeti('Non ho capito quanti: le righe sono rimaste com\'erano.', 'Toccale qui sotto per sistemarle.'); }
           return corrente;
+        }
+        // Nomina un'ALTRA riga di questo arrivo («la nocciola non c'è», «tre box di nocciola») senza punto di domanda: parla ancora di
+        // questo arrivo, non del magazzino. Si torna alla lista con le righe com'erano, e le sistema lui (il «sì» a voce lì non conferma).
+        if (a.soggetto && a.torna && a.vicine?.length && !/\?\s*$/.test(testo) && !['indietro', 'aiuto', 'annulla'].includes(c.tipo)
+          && menzioni(norm(testo).split(' ').filter(Boolean), a.vicine).lista.length) {
+          a.torna();
+          attesa.nonCapita = true;
+          return ripeti('Non ho capito: le righe sono rimaste com\'erano.', 'Toccale qui sotto per sistemarle.');
         }
         const esce = ['indietro', 'aiuto', 'annulla', 'domanda'].includes(c.tipo) || (c.tipo === 'negazione' && !c.senzaVerbo);
         if (!esce && !eNuova())
@@ -1178,7 +1189,9 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       case 'indietro':  return inizio();
       case 'annulla':   return chiediAnnulla();
       case 'aiuto':     return guida();
-      case 'domanda':   return c.quale === 'altro' ? conAI(testo, 'domanda', () => rispondi(c), null, c.conVerbo) : rispondi(c);
+      // (con una domanda aperta su un numero, uno scaffale o una partita l'AI non si chiama: lì una frase strana è più facilmente una
+      //  risposta detta male che una domanda sul magazzino)
+      case 'domanda':   return c.quale === 'altro' && !(a && ['numero', 'scaffale', 'partita'].includes(a.tipo)) ? conAI(testo, 'domanda', () => rispondi(c), null, c.conVerbo) : rispondi(c);
       case 'negazione': {
         if (a && c.senzaVerbo) return ripeti('Non ho capito.', 'Riprova con altre parole, oppure tocca una delle scelte.');
         nuova(); modo = null;

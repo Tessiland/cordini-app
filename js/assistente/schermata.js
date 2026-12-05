@@ -157,7 +157,8 @@ export function creaSchermata({ dialogo, adesso = () => Date.now(), attesaVisibi
   // ── Mostrare una scena
   function mostra(sc) {
     if (!sc) return;
-    const cambiata = !scena || scena.dire !== sc.dire || scena.tipo !== sc.tipo;
+    // (una risposta può avere la stessa frase a voce di quella di prima e una nota scritta diversa: è un'altra risposta, e si dice)
+    const cambiata = !scena || scena.dire !== sc.dire || scena.tipo !== sc.tipo || (sc.tipo === 'elenco' && scena.sotto !== sc.sotto);
     scena = sc; tasti = ''; posto = { l1: '', l2: '', n: '' };
     if (cambiata) fermiFino = adesso() + PAUSA_TOCCHI;
     $('bot').classList.toggle('errore', sc.tono === 'errore');
