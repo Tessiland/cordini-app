@@ -93,8 +93,22 @@ const PAROLE_ARRIVO = new Set(['e', 'sono', 'arrivato', 'arrivata', 'arrivati', 
 // Le parole di tempo. Con più righe nominate valgono solo PRIMA della prima («oggi sono arrivate la nocciola e la castagna»): dopo, possono
 // dire quando arriva una riga che non è ancora arrivata («è arrivata la nocciola, la castagna oggi»).
 // alla domanda su una riga dell'arrivo: le sole parole di una risposta che dice «non è arrivata»
-const SOLO_NEGA = new Set(['non', 'e', 'sono', 'ancora', 'arrivato', 'arrivata', 'arrivati', 'arrivate', 'c', 'ci', 'manca', 'mancano', 'niente', 'nulla', 'nessuno', 'nessuna', 'nessun',
-  'il', 'la', 'lo', 'l', 'no', 'proprio', 'purtroppo', 'ora', 'adesso', 'per', 'del', 'della', 'di']);
+// Alla domanda su una riga dell'arrivo, dice che la riga NON è arrivata solo una risposta fatta tutta di FORME INTERE che lo dicono, una
+// dopo l'altra: «non è arrivato», «non c'è», «non ci sono», «manca», «niente», «nessuno». Le parole di contorno si tolgono prima.
+// «Manca» attaccato a «niente / nulla / nessuno» vuol dire il contrario («manca niente», «niente manca») o non si capisce: non vale; e
+// «non manca», «non ci manca niente» non sono forme. (Per tre passate il difetto è stato una combinazione nuova di parole negative che
+// insieme dicevano «c'è»: per questo qui non si guarda più un insieme di parole, ma le forme. Tutto il resto resta sulla domanda.)
+const CONTORNO_NEGA = new Set(['il', 'la', 'lo', 'l', 'no', 'proprio', 'purtroppo', 'ancora', 'ora', 'adesso', 'per', 'del', 'della', 'di']);
+const FORME_NEGA = /^(?:(?:non (?:e|sono) arrivat[oaie](?: niente| nulla)?|non c e(?: niente| nulla)?|non ci sono|manca(?:no)?|niente|nulla|nessun[oa]?)(?: |$))+$/;
+// Le parole con cui si risponde alla domanda su una riga. Una frase fatta SOLO di queste, senza punto di domanda, parla di quella riga:
+// non è una domanda sul magazzino («non manca, c'è», «non c'è niente, manca» da sole sarebbero «cosa sta finendo?»). Se non è una delle
+// forme qui sopra, si resta sulla domanda.
+const PAROLE_DI_RIGA = new Set([...CONTORNO_NEGA, 'non', 'e', 'sono', 'c', 'ci', 'ne', 'arrivato', 'arrivata', 'arrivati', 'arrivate', 'manca', 'mancano', 'niente', 'nulla', 'nessuno', 'nessuna', 'nessun']);
+const soloParoleDiRiga = risposta => { const w = norm(risposta).split(' ').filter(Boolean); return w.length > 0 && w.every(x => PAROLE_DI_RIGA.has(x)); };
+function diceNonArrivata(risposta) {
+  const t = norm(risposta).split(' ').filter(x => x && !CONTORNO_NEGA.has(x)).join(' ');
+  return !!t && FORME_NEGA.test(t) && !/\b(niente|nulla|nessun[oa]?) manca(no)?\b|\bmanca(no)? (niente|nulla|nessun[oa]?)\b/.test(t);
+}
 const TEMPO_ARRIVO = new Set(['oggi', 'adesso', 'ora', 'stamattina', 'stamani', 'ieri']);
 // Parole che vanno bene solo quando NON si nomina una riga («è arrivato tutto col corriere», «è arrivato il bancale di Indorama»).
 // Accanto al nome di una riga possono dire che non è arrivata («la castagna è col corriere», «la consegna della castagna è oggi») o una
@@ -1027,7 +1041,11 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const c = capisci(testo, S(), { modo });
     const a = attesa;
     const consumata = f => { detti.push(testo); return f(); };            // una risposta: resta nello storico insieme alla frase
-    const fraseNuova = () => nominaQualcosa(testo);                       // nomina un prodotto o un filato: è un comando nuovo, non la risposta («le ho caricate in a b tre» invece è la risposta)
+    const fraseNuova = () => nominaQualcosa(testo);
+    // un carico che nomina una riga dell'arrivo è la merce di quell'ordine («carica i tre box di castagna»); se dice «rocche» è il
+    // carico di un prodotto finito, un'altra operazione («carico trenta rocche di thai sublime castagna»)
+    const caricoDiRiga = () => c.tipo === 'proposta' && /^carico_/.test(c.proposta.op) && !/\brocc(a|he)\b/.test(norm(testo));
+    const altraOp = () => c.tipo === 'proposta' && c.proposta.op !== 'arrivo' && !caricoDiRiga();                       // nomina un prodotto o un filato: è un comando nuovo, non la risposta («le ho caricate in a b tre» invece è la risposta)
     if (a) {
       // «annulla», «ho sbagliato» davanti a qualcosa di aperto: si chiude quello, non si tocca l'operazione di prima
       if (c.tipo === 'annulla' && !c.esplicito) {
@@ -1104,10 +1122,10 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // conterebbe due volte), un numero, e le risposte alla domanda «è arrivato tutto?» («c'è tutto», «abbiamo tutto»).
         const esce = c.tipo === 'indietro' || c.tipo === 'aiuto' || (c.tipo === 'annulla' && c.esplicito);
         const nominaRiga = l.tipo === 'dubbio' && l.righe, parlaDiQui = l.tipo === 'dubbio' && l.nomina;
-        const altraOperazione = c.tipo === 'proposta' && c.proposta.op !== 'arrivo' && !(nominaRiga && /^carico_/.test(c.proposta.op));
+        const altraOperazione = c.tipo === 'proposta' && c.proposta.op !== 'arrivo' && !(nominaRiga && caricoDiRiga());
         const altraDomanda = c.tipo === 'domanda' && c.quale !== 'altro' && !parlaDiQui;
         if (!altroArrivo && !esce && !altraOperazione && !altraDomanda) {
-          if (nominaRiga && c.tipo === 'proposta' && /^carico_/.test(c.proposta.op))
+          if (nominaRiga && caricoDiRiga())
             return ripeti('Questa merce è nell\'ordine qui sotto.', 'Per caricarla segna le righe che sono arrivate e conferma: così entra in magazzino una volta sola.');
           if (parlaDiQui) { a.nonCapita = true; return ripeti('Non ho capito quali righe.', 'Toccale qui sotto: ogni tocco cambia una riga. Se di una riga è arrivato di meno, tocca «Ne sono arrivati meno».'); }
           if (l.tipo === 'tutte' || c.tipo === 'domanda' || (c.tipo === 'proposta' && c.proposta.op === 'arrivo'))
@@ -1142,14 +1160,14 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // vale anche senza ripetere il nome della riga: la domanda è già su di lei.)
         // …e solo se la frase è fatta TUTTA di parole così: «sono arrivati tutti, non manca niente», «nessun problema», «non sono arrivati
         // tutti» hanno una parola negativa dentro ma dicono un'altra cosa.
-        const nega = /\b(non (e|sono) (ancora )?arrivat[oaie]|non c e|non ci sono|manca|mancano|niente|nulla|nessun[oa]?)\b/.test(norm(risposta))
-          && norm(risposta).split(' ').filter(Boolean).every(x => SOLO_NEGA.has(x))
-          && !/\bnon (ne )?manca(no)?\b|\bnessun[oa]? manca(no)?\b/.test(norm(risposta));   // «non manca», «non manca niente», «nessuno manca» vogliono dire che c'è tutto
+        // («non manca», «non ci manca niente», «manca niente», «nessuno manca» vogliono dire che c'è: non sono forme di diceNonArrivata)
+        const nega = diceNonArrivata(risposta);
         // («non c'è», «non ci sono» detti qui senza punto di domanda sono la risposta, non una domanda sul magazzino)
         // (anche col nome della riga: «il cuoio non c'è», che da solo il programma prenderebbe per «quanto cuoio c'è?»)
-        // (e qualunque domanda il programma ci legga: «non c'è, manca» da solo sarebbe «cosa sta finendo?». nega vuole già che ogni
-        // parola dica «non arrivata», quindi una domanda vera sul magazzino qui non può essere)
-        const eDomanda = c.tipo === 'domanda' && !(nega && !/\?\s*$/.test(testo));
+        // (e qualunque domanda il programma ci legga: «non c'è, manca» da solo sarebbe «cosa sta finendo?». Una frase fatta solo delle
+        // parole con cui si risponde, senza punto di domanda, parla della riga: o dice «non arrivata», o si resta sulla domanda)
+        const parlaDellaRiga = !!a.soggetto && !/\?\s*$/.test(testo) && soloParoleDiRiga(risposta);
+        const eDomanda = c.tipo === 'domanda' && !parlaDellaRiga;
         if (a.soggetto && a.torna && (norm(risposta) !== norm(testo) || nega) && !leggiFrase(risposta).numeri.length && !eNuova() && !['indietro', 'aiuto', 'annulla'].includes(c.tipo) && !eDomanda) {
           const r = a.soggetto;
           if (nega) { r.arrivata = false; r.box = null; r.chili = null; }
@@ -1159,13 +1177,15 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         }
         // Nomina un'ALTRA riga di questo arrivo («la nocciola non c'è», «tre box di nocciola») senza punto di domanda: parla ancora di
         // questo arrivo, non del magazzino. Si torna alla lista con le righe com'erano, e le sistema lui (il «sì» a voce lì non conferma).
-        if (a.soggetto && a.torna && a.vicine?.length && !/\?\s*$/.test(testo) && !['indietro', 'aiuto', 'annulla'].includes(c.tipo)
+        // (non un'altra operazione detta col suo verbo, «stampa le etichette di…», «prendo due box di nocciola»: quella esce, come dalla lista)
+        if (a.soggetto && a.torna && a.vicine?.length && !/\?\s*$/.test(testo) && !['indietro', 'aiuto', 'annulla'].includes(c.tipo) && !altraOp()
           && menzioni(norm(testo).split(' ').filter(Boolean), a.vicine).lista.length) {
           a.torna();
           attesa.nonCapita = true;
           return ripeti('Non ho capito: le righe sono rimaste com\'erano.', 'Toccale qui sotto per sistemarle.');
         }
-        const esce = ['indietro', 'aiuto', 'annulla', 'domanda'].includes(c.tipo) || (c.tipo === 'negazione' && !c.senzaVerbo);
+        // (una domanda che il programma non sa, «cosa devo dire?», non fa uscire: l'operazione aperta si perderebbe per niente)
+        const esce = ['indietro', 'aiuto', 'annulla'].includes(c.tipo) || (eDomanda && c.quale !== 'altro') || (c.tipo === 'negazione' && !c.senzaVerbo);
         if (!esce && !eNuova())
           return ripeti('Dimmi solo il numero.', a.tutti != null ? `Oppure tocca «Tutti e ${a.tutti}».` : undefined);
       }
@@ -1173,14 +1193,14 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       if (a.tipo === 'scaffale' && !fraseNuova()) {
         const s = leggiScaffale(testo) || (leggiFrase(testo).scaffali.length === 1 ? leggiFrase(testo).scaffali[0] : '');
         if (s) return consumata(() => a.ok(s));
-        if (!comando(c) && c.tipo !== 'si' && c.tipo !== 'no') return a.ok(testo);       // non è uno scaffale: lo dirà valuta()
+        if ((!comando(c) || (c.tipo === 'domanda' && c.quale === 'altro')) && c.tipo !== 'si' && c.tipo !== 'no') return a.ok(testo);       // non è uno scaffale: lo dirà valuta()
       }
       if (a.tipo === 'partita' && !fraseNuova()) {
         const p = partitaDettaDa(testo);
         if (p) return consumata(() => a.ok(p));
         // Non è un numero di partita. Dalla domanda escono solo i comandi veri; una parola sola scritta com'è sul cartellino
         // («5022-01») la guarda valuta(); tutto il resto resta qui («trenta rocche», «la metto in a b tre»).
-        if (!['indietro', 'aiuto', 'annulla', 'domanda', 'si', 'no'].includes(c.tipo) && !(c.tipo === 'negazione' && !c.senzaVerbo))
+        if (!['indietro', 'aiuto', 'annulla', 'si', 'no'].includes(c.tipo) && !(c.tipo === 'domanda' && c.quale !== 'altro') && !(c.tipo === 'negazione' && !c.senzaVerbo))
           return /\s/.test(testo) ? ripeti('Dimmi solo il numero della partita.', 'Per esempio «dodici». Oppure scrivilo com\'è sul cartellino, o usa i tasti.') : a.ok(testo);
       }
     }

@@ -43,10 +43,11 @@ const DISFATTA = /\b(rimess[oaie]|rimett[a-z]*|ridat[oaie]|riportat[oaie]|restit
 // Per un ordine il tempo che non ferma è quello della consegna («ho ordinato tre box, arrivano venerdì»): l'ordine dev'essere già fatto
 // («ordinato», senza «ordino / ordinare») e la parola di tempo deve venire dopo. «Domani ordino tre box», «li ordino lunedì» si fermano.
 // («ho fatto / mandato / spedito l'ordine» vale come «ho ordinato». Per «fatto» serve l'articolo: «ho fatto ordine sullo scaffale» è
-// riordinare. Con «anzi» la frase si corregge da sola («ho ordinato tre box, anzi no, domani»): si ferma.)
+// riordinare. Con «anzi» la frase si corregge da sola («ho ordinato tre box, anzi no, domani»): si ferma. E si ferma se l'ordine non è
+// ancora partito: «…ma lo mando venerdì», «lo confermo domani», «lo devo ancora mandare».)
 const ORDINE_FATTO = /\b(fatt[oa] (un |l |il )|(mandat|spedit)[oa] (un |l |il )?)ordine\b/;
 const HA_ORDINATO = /\bordinat[oaie]\b|\b(fatt[oa] (un |l |il )|(mandat|spedit)[oa] (un |l |il )?)ordine\b/;
-const tempoDellaConsegna = t => HA_ORDINATO.test(t) && !/\b(ordino|ordinare|ordiniamo|ordinero|anzi)\b/.test(t) && t.search(DOPO) > t.search(HA_ORDINATO);
+const tempoDellaConsegna = t => HA_ORDINATO.test(t) && !/\b(ordino|ordinare|ordiniamo|ordinero|anzi|mando|mandiamo|mandero|spedisco|spediamo|spediro|confermo|confermiamo|devo|dobbiamo)\b/.test(t) && t.search(DOPO) > t.search(HA_ORDINATO);
 const CAMBIA_SENSO = { test: (t, famiglia = null) => DISFATTA.test(t) || (DOPO.test(t) && !(famiglia === 'ordine' && tempoDellaConsegna(t))) };
 // Una domanda che ha dentro una cosa fatta anche senza un verbo che conosco («ho messo trenta rocche in a b sette, va bene?», «ne ho
 // preparate trenta», «sono pronte, dove le metto»): conta come una domanda con un'operazione dentro.
@@ -170,7 +171,9 @@ export function capisci(frase, stato, { modo = null } = {}) {
   // Con un pulsante grande premuto (non quello dell'ordine) «…per l'ordine dell'hub», senza un verbo che dica che l'ordine esce, dice
   // solo a cosa serve la merce: vale il pulsante («Prendo filato» → «tre box di nero per l'ordine dell'hub» è un prelievo).
   // («consegnati / portati» all'hub o al cliente li ha già fermati la regola di portatoDaMe, qui sopra)
-  const soloPerDire = versoFuori && !!modo && modo !== 'ordine_filato' && !esce;
+  // (non se la frase dice un ordine FATTO, «ho fatto l'ordine dell'hub, tre box…»: lì la famiglia resterebbe «ordine» e uscirebbe il
+  //  cartello di un ordine a un fornitore col pulsante del prelievo premuto. Resta «Non ho capito».)
+  const soloPerDire = versoFuori && !!modo && modo !== 'ordine_filato' && !esce && !ORDINE_FATTO.test(t);
   const ordineCheEsce = (versoFuori && !soloPerDire) || (esce && !mandatoDaLui);
   if (ordineCheEsce && doveArrivo < 0 && d.operazione === 'ordine' && !/\b(ordinat[oaie]|ordino|ordinare)\b/.test(t)) return { tipo: 'non_capito', voluto: true };
   if (doveArrivo >= 0 && doveOrdine >= 0) {
