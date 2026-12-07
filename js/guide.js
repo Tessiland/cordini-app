@@ -14,6 +14,8 @@ const GUIDE = {
       '<b>Prodotto Finito:</b> apri Fornitore → Tipologia → Colore per trovare il cordino. Usa + e − per aggiornare le rocche disponibili.',
       'Se arriva una nuova partita dello stesso colore, clicca <b>"aggiungi partita"</b> sotto il nome del colore — non serve creare un nuovo prodotto.',
       'Il tag <b>PRIMA</b> indica la partita più vecchia: è quella che va spedita all\'hub per prima.',
+      '<b>Colore nuovo di un filato:</b> tab Materia Prima → <b>Aggiungi Materia Prima</b>. Nome = il colore; Codice = il codice colore del fornitore; <b>Articolo</b> = il filato a cui appartiene (sceglilo dall\'elenco: è questo campo che lega il colore al filato); poi fornitore, unità (BOX o KG), minimo ordinabile e kg per cartone come gli altri colori dello stesso filato. Quantità 0 se la merce non è ancora arrivata.',
+      '<b>Cordino in un colore nuovo:</b> tab Prodotto Finito → <b>Aggiungi Prodotto Finito</b>. Fornitore, tipo cordino e, nel riquadro «Colore / Materia prima», il colore del filato (per un multicolore aggiungi gli altri con le percentuali); poi nome colore, ubicazione, partita e SKU. Perché il palmare lo riconosca va inserito anche nel <b>Catalogo</b>.',
     ],
     funzioni: [
       { ic: 'fa-microphone',     txt: '<b>Schermata semplice</b> (pulsante col microfono, in alto; sul telefono anche in fondo al menu) — la schermata con l\'assistente: carico delle rocche, prelievo del filato, arrivi ed etichette, a voce o con pochi tocchi. Da lì «Menu completo» riporta qui' },
@@ -120,6 +122,7 @@ const GUIDE = {
       'Cerca un prodotto per nome, SKU o barcode.',
       'Apri la scheda per verificare la <b>ricetta</b> (percentuali materia prima) — viene usata dal sistema per calcolare la producibilità.',
       'Usa <b>Descrizioni Tipologie</b> per gestire i testi che appaiono sull\'etichetta di ogni tipo di cordino.',
+      'Per un prodotto nuovo: <b>Nuovo Prodotto</b> (lo vede solo l\'amministratore). Nome, SKU, barcode, peso della rocca in grammi e composizione (la ricetta).',
     ],
     funzioni: [
       { ic: 'fa-percent',        txt: '<b>Ricetta %</b> — composizione materia prima, usata per il calcolo producibilità negli Alert' },
