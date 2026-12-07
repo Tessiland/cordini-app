@@ -17,7 +17,9 @@ import { daFuori, conScelta } from './controlli.js';
 // ── Sì e no: valgono solo se la frase è tutta lì («sì», «va bene», «no, sbagliato»)
 const SI = new Set(['si', 'confermo', 'conferma', 'confermato', 'ok', 'okay', 'va', 'bene', 'giusto', 'giusta', 'esatto', 'esatta', 'certo', 'procedi', 'corretto', 'perfetto']);
 const NO = new Set(['no', 'sbagliato', 'sbagliata', 'ferma', 'fermo', 'aspetta', 'non', 'niente']);
-const RIEMPITIVI = new Set(['grazie', 'e', 'allora', 'dai', 'ecco', 'prego', 'pure', 'cosi']);
+// («così» NON è un riempitivo: «va bene così», «ok così» davanti a «Vuoi registrare anche questa?» o a un annullo vogliono dire
+//  «lascia com'è», cioè no. Ventunesima passata: lì registravano un doppione, o annullavano. Non si capisce → si tocca, o si dice «sì».)
+const RIEMPITIVI = new Set(['grazie', 'e', 'allora', 'dai', 'ecco', 'prego', 'pure']);
 export function siONo(frase) {
   if (/\?\s*$/.test(String(frase ?? ''))) return null;                      // «va bene?», «giusto?»: sta chiedendo, non confermando
   const w = norm(frase).split(' ').filter(t => t && !RIEMPITIVI.has(t));
@@ -90,7 +92,7 @@ function qualeDomanda(t) {
   // altri modi di chiedere il consiglio del giorno («da dove comincio oggi?», «che lavoro c'è oggi?», «cosa c'è di urgente?», «cosa mi
   // consigli?»): forme intere, e valgono solo se la domanda non nomina un prodotto o un filato (lì si mostra la sua scheda)
   // (non «da dove comincio A sistemare lo scaffale?», «da dove parto COL palmare?»: quelle sono altre domande)
-  if (/\bda (dove|cosa|che cosa|che) (comincio|cominciamo|cominciare|inizio|iniziamo|iniziare|parto|partiamo|partire)\b(?! (a|ad|al|alla|allo|col|con|coi|dal|dalla|dallo|per|il|la|lo|le|gli|i|in|su|sul|sulla)\b)|\bche lavoro c e\b|\b(di|piu) urgent[ei]\b|\burgenz[ae]\b|\bpriorita\b|\b(mi|ci) consigli\b|\bconsigliami\b/.test(t)) return 'giornata';
+  if (/\bda (dove|cosa|che cosa|che) (comincio|cominciamo|cominciare|inizio|iniziamo|iniziare|parto|partiamo|partire)\b(?! (a|ad) [a-z]+(are|ere|ire|rre)\b| (col|con|coi|dal|dalla|dallo|dai|sul|sulla|sullo|sui|nel|nella|nello|nei)\b)|\bche lavoro c e\b|\b(di|piu) urgent[ei]\b|\burgenz[ae]\b|\bpriorita\b|\b(mi|ci) consigli\b|\bconsigliami\b/.test(t)) return 'giornata';
   return null;
 }
 

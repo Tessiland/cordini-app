@@ -96,7 +96,7 @@ const FAMIGLIA_DI = { carico_rocche: 'carico', carico_filato: 'carico', prelievo
 // («no, erano cinquanta», «anzi quaranta rocche»). Con qualunque altra parola (un verbo, «il», «tra», «settimane») si chiede.
 const PAROLE_CORREZIONE = new Set(['no', 'anzi', 'invece', 'pero', 'erano', 'era', 'sono', 'ne', 'e', 'facciamo', 'metti', 'scusa', 'volevo', 'dire', 'un', 'una']);
 // le parole di chi si corregge davanti a un cartello nominando un'altra cosa («no, volevo dire il verde», «scusa, intendevo il limone»)
-const PAROLE_DI_CHI_SI_CORREGGE = new Set([...PAROLE_CORREZIONE, 'intendevo', 'sbagliato', 'sbagliata', 'meglio', 'voglio', 'vorrei', 'dico', 'dicevo', 'cioe', 'invece', 'piuttosto', 'aspetta', 'scusami', 'guarda', 'confuso', 'sbagliavo', 'devo']);
+const PAROLE_DI_CHI_SI_CORREGGE = new Set([...PAROLE_CORREZIONE, 'intendevo', 'sbagliato', 'sbagliata', 'meglio', 'voglio', 'vorrei', 'dico', 'dicevo', 'cioe', 'invece', 'piuttosto', 'scusami', 'confuso', 'sbagliavo']);
 const DICE_CORREZIONE = new Set(['no', 'anzi', 'invece', 'pero', 'erano', 'era', 'sono', 'facciamo', 'metti', 'volevo']);
 // …e quelle che possono accompagnare un sì che ripete la quantità del cartello («sì, sono trenta»)
 const INIZIO_SI = new Set(['si', 'confermo', 'ok', 'okay', 'esatto', 'giusto', 'certo']);
@@ -1127,7 +1127,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     let c = capisci(testo, S(), { modo });
     // I modi «larghi» di chiedere il consiglio del giorno («cosa mi consigli?», «da dove comincio?») valgono quando lo schermo è libero.
     // Con un cartello o una domanda aperti sono una domanda qualunque, come prima: non devono portarsi via quello che c'è.
-    if (attesa && c.tipo === 'domanda' && c.giornata) c = { ...c, quale: 'altro' };
+    // (un elenco di scelte aperto non è una cosa da proteggere: lì il consiglio vale come a schermo libero)
+    if (attesa && attesa.tipo !== 'scegli' && c.tipo === 'domanda' && c.giornata) c = { ...c, quale: 'altro' };
     // Con qualcosa di aperto che non è un elenco di scelte (un cartello, una domanda «quanti?», la lista di un arrivo) per questa frase
     // l'AI non si chiama sui nomi, da nessuna strada: lì una frase strana è più facilmente una risposta detta male. (Un tocco la riaccende.)
     aiFerma = !!attesa && attesa.tipo !== 'scegli';   // (con un elenco di scelte aperto, come dopo «Caricare rocche», l'AI serve eccome)
@@ -1181,20 +1182,17 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
           if (a.op && NOME_OP[a.op] && !parolaSconosciuta(testo, PAROLE_DI_CHI_SI_CORREGGE)) { detti = []; return vai(base(a.op, testo, c.quantita)); }
           return nonCapita('Non ho capito.', toccaSiONo());
         }
-        // Una frase che dice un'operazione ma non nomina niente («sì, lo carico», «carico», «lo prendo», «sì, caricali»): davanti a un
-        // cartello non è un comando nuovo, e NON è un sì. (Diciannovesima passata: il cartello spariva in «Non ho capito quale prodotto»
-        // e la frase dopo poteva diventare un'altra operazione. Ventesima: «sì» più un verbo, preso per un sì, confermava anche il
-        // cartello dell'operazione contraria, «Prendo…» → «sì, caricali». Quindi niente conferme col verbo.) Il cartello resta com'è:
-        // il carico di filato si tocca; gli altri si confermano con «sì» da solo, o col tocco. Vale anche quando la frase, col pulsante
-        // grande acceso, è diventata la domanda «Cosa vuoi fare?» (le voci): davanti a un cartello quella domanda non lo sostituisce.
-        // («ordino» all'orecchio del programma somiglia a «Cordino»: qui è il verbo, e non conta tra i nomi. Con un numero che non ho
-        //  saputo usare, il «sì» a voce dopo non vale più.)
+        // Una frase che dice un'operazione ma non nomina niente («sì, lo carico», «carico», «no, lo prendo», «sì, caricali»): davanti a un
+        // cartello o a una domanda sì/no non è un comando nuovo, e NON è un sì. Resta tutto com'è, come per ogni frase non capita, e il
+        // «sì» a voce dopo non vale più: si tocca. (Diciannovesima passata: il cartello spariva e la frase dopo poteva diventare un'altra
+        // operazione. Ventesima: «sì» più un verbo, preso per un sì, confermava anche il cartello dell'operazione contraria. Ventunesima:
+        // rispondere «per confermare di' solo sì» dopo «no, lo prendo» o «no, l'ho già caricato» era il programma a chiedere il sì
+        // sbagliato. Quindi: nessuna conferma col verbo e nessun invito.) Vale anche quando la frase, col pulsante grande acceso, è
+        // diventata la domanda «Cosa vuoi fare?» (le voci): davanti a un cartello quella domanda non lo sostituisce.
+        // («ordino» all'orecchio del programma somiglia a «Cordino»: qui è il verbo, e non conta tra i nomi.)
         const soloVerbo = (c.tipo === 'proposta' && c.proposta.op !== 'arrivo') || (c.tipo === 'cosa_fare' && !!c.voci && !c.arrivo);
-        if (soloVerbo && !nominaQualcosa(norm(testo).replace(/\bordin[oa]\b/g, ' '))) {
-          if (filatoATocco) return ripeti('Il carico di filato si conferma col tocco.', TOCCA_IL_SI());
-          if (leggiFrase(testo).numeri.length) return nonCapita('Non ho capito.', toccaSiONo());
-          return a.nonCapita ? ripeti('Non ho capito.', toccaSiONo()) : ripeti('Per confermare di\' solo «sì».', toccaSiONo());
-        }
+        if (soloVerbo && !nominaQualcosa(norm(testo).replace(/\bordin[oa]\b/g, ' ')))
+          return filatoATocco ? ripeti('Il carico di filato si conferma col tocco.', TOCCA_IL_SI()) : nonCapita('Non ho capito.', toccaSiONo());
         // una frase senza capo né coda (o un «non…» senza verbo): resta tutto com'è, e il «sì» a voce non vale più
         if (c.tipo === 'non_capito' || (c.tipo === 'negazione' && c.senzaVerbo)) return nonCapita('Non ho capito.', toccaSiONo());
       }

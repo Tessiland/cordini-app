@@ -120,7 +120,8 @@ export function cosaProdurre(stato, adesso = Date.now()) {
   const q = quadro(stato, adesso), gruppi = [...perProdotto(stato, q).values()];
   const daFare = gruppi.filter(g => g.rotazione > 0 && g.settimaneStock < SETTIMANE_PRODUZIONE)
     .sort((a, b) => (a.settimaneStock - b.settimaneStock) || (b.rotazione - a.rotazione));
-  const servono = g => decina(Math.max(1, Math.round((g.rotazione * SETTIMANE_PRODUZIONE - g.stock) * 1e6) / 1e6));
+  const bisogno = g => Math.max(1, Math.round((g.rotazione * SETTIMANE_PRODUZIONE - g.stock) * 1e6) / 1e6);     // il conto vero
+  const servono = g => decina(bisogno(g));                                                                     // quello che si dice: la decina sopra
   const siPuo = daFare.filter(g => g.producibilita > 0);
   const nonSo = daFare.filter(g => g.producibilita === null);
   const fermi = daFare.filter(g => g.producibilita === 0);
@@ -133,7 +134,7 @@ export function cosaProdurre(stato, adesso = Date.now()) {
   if (!daFare.length) frasi.push('Adesso non c\'è niente da produrre: quello che si vende basta per almeno un mese.');
   else if (siPuo.length) {
     // (se il filato basta per meno rocche di quelle che servono, a voce si dice: sulla scheda c'è, ma lui ascolta)
-    const primo = siPuo[0], poco = primo.producibilita < servono(primo);
+    const primo = siPuo[0], poco = primo.producibilita < bisogno(primo);
     frasi.push(`Per primo ${primo.nome}: ${come(primo)} e il filato c'è${poco ? `, ma solo per ${rocche(primo.producibilita)}` : ''}. Ne servono almeno ${servono(primo)}.` + (siPuo.length > 1 ? ` Poi ${nomi(siPuo.slice(1))}.` : ''));
     if (fermi.length) frasi.push(`Manca il filato per ${nomi(fermi)}.`);
     if (nonSo.length) frasi.push(`Per ${nomi(nonSo)} non so dirti se il filato basta.`);
