@@ -91,7 +91,7 @@ function gettoni(testo) {
 // non ci si arriva, e una risposta che andrebbe bene anche per lui («filato» con «Prendo filato» e «Carico filato») non sceglie l'altra.
 const CARICO_A_TOCCO = { soloTocco: true, caricoATocco: true };
 // Davanti alla lista di un arrivo: parole che dicono che NON è arrivato tutto
-const DICE_MENO = /\b(non|manca|mancano|meta|quasi|parte|niente|nulla|nessun[oa]?|meno)\b/;
+const DICE_MENO = /\b(non|manca|mancano|meta|quasi|parte|niente|nulla|nessun[oa]?|meno|poc[oa]|pochi|poche|qualc[a-z]*|alcun[oaie]?|mezz[oa]|solo|soltanto|parzial[ei]|incomplet[oaie])\b/;
 // A quale famiglia di verbi appartiene ogni operazione (le stesse famiglie di operazioneDetta, in testi.js)
 const FAMIGLIA_DI = { carico_rocche: 'carico', carico_filato: 'carico', prelievo_filato: 'prelievo', prelievo_rocche: 'prelievo', etichette: 'etichette', ordine_filato: 'ordine' };
 // davanti al cartello: una correzione del numero è una frase fatta SOLO di queste parole, del numero e della sua unità
@@ -163,6 +163,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   const esiti = new Map();                          // chiave → 'registrata' | 'no': com'è finita ogni operazione rimasta in dubbio (vale per tutti i controlli in corso)
   const oraDelSi = new Map();                       // chiave → l'ora del primo Sì: se l'operazione risulta scritta da un tentativo di prima, è quella che si ricorda
   const dette = new Set();                          // i dubbi il cui esito è già comparso sullo schermo
+  const doppioToccato = new Set();                  // le operazioni per cui ha TOCCATO «Sì, registra anche questa»: quelle passano
   let mosse = 0;                                    // frasi e tocchi fatti da lui: l'apertura non gli copre lo schermo se nel frattempo si è mosso
   let chiesteAI = new Set();                        // le frasi già passate all'AI in questo giro: la stessa non si richiede due volte
   let risposteAI = new Map();                       // …e di alcune tengo la risposta, per riusarla senza richiamarla (vedi conAI)
@@ -188,8 +189,8 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     if (!memoria) return;
     try {
       let m; try { m = leggiMemoria(); } catch { m = { ultima: ultimaLocale, sospesa: perMemoria(sospesa) }; }   // illeggibile adesso: scrivo quello che so
-      const n = cambia({ ultima: m.ultima ?? null, sospesa: m.sospesa ?? null });
-      memoria.scrivi(n.ultima || n.sospesa ? n : null);
+      const n = cambia({ ultima: m.ultima ?? null, sospesa: m.sospesa ?? null, risolta: m.risolta ?? null });
+      memoria.scrivi(n.ultima || n.sospesa || n.risolta ? n : null);
     } catch { memoriaBuona = false; }
   }
   function ricorda(testo, ricetta, ora = adesso()) { ultimaLocale = { testo, ora, ricetta }; aggiornaMemoria(m => ({ ...m, ultima: ultimaLocale })); }
@@ -214,11 +215,18 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     if (sospesa?.chiave === s.chiave) sospendi(null);
     if (esito === 'registrata' && ricetta) ricordaSeUltima(s.testo, ricetta, s.ora);
   }
-  const daDireDopo = (s, esito) => { if (!dette.has(s.chiave)) risolta = { chiave: s.chiave, azione: s.azione, testo: s.testo, ora: s.ora, esito, detta: false }; };
+  // «Era stata registrata», non ancora detto: si tiene anche nella memoria del browser (ventitreesima passata). Se la pagina si
+  // ricarica prima che lui lo veda, o se rifà l'operazione da un'altra scheda, il programma lo sa ancora: lo dice, e prima di registrare
+  // di nuovo proprio quell'operazione chiede (col tocco). Dalla memoria si toglie quando compare sullo schermo.
+  const ricordaRisolta = s => aggiornaMemoria(m => ({ ...m, risolta: perMemoria(s) }));
+  const scordaRisolta = chiave => { if (memoria && memoriaBuona) aggiornaMemoria(m => (m.risolta?.chiave === chiave ? { ...m, risolta: null } : m)); };
+  const risoltaInMemoria = () => { if (!memoria || !memoriaBuona) return null; try { return dubbioValido(leggiMemoria().risolta); } catch { return null; } };
+  const detta = chiave => { dette.add(chiave); scordaRisolta(chiave); };
+  const daDireDopo = (s, esito) => { if (!dette.has(s.chiave)) { risolta = { chiave: s.chiave, azione: s.azione, testo: s.testo, ora: s.ora, esito, detta: false }; if (esito === 'registrata') ricordaRisolta(s); } };
   // l'esito di un dubbio è comparso sullo schermo. Se era stata registrata me lo tengo ancora un po': se rifà proprio quell'operazione
   // subito dopo, prima chiedo (può non aver letto, o credere che non fosse andata)
   function segnaDetta(s, esito) {
-    dette.add(s.chiave);
+    detta(s.chiave);
     risolta = esito === 'registrata' ? { chiave: s.chiave, azione: s.azione, testo: s.testo, ora: s.ora, esito, detta: true } : (risolta?.chiave === s.chiave ? null : risolta);
   }
   const RIPETE_ENTRO = 10 * 60000;                  // …ma solo per poco: ore dopo, lo stesso carico è un carico nuovo come tanti
@@ -228,6 +236,11 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const s = memoria ? dubbioValido(leggiMemoria().sospesa) : null;
     if (s) sospesa = { ...s, inCorso: false, adottato: true };
   } catch { /* memoria illeggibile: si parte senza */ }
+  // …e con un «era stata registrata» che la pagina di prima non aveva ancora detto: lo dirà il primo inizio
+  try {
+    const r = risoltaInMemoria();
+    if (r && r.chiave !== sospesa?.chiave) risolta = { ...r, esito: 'registrata', detta: false, daMemoria: true };
+  } catch { /* si parte senza */ }
 
   // ── Mattoni delle scene
   function P(testo, fn, extra = {}) { passi.push(fn); return { id: passi.length - 1, testo, sotto: extra.sotto ?? '', stile: extra.stile ?? 'neutro', ...(extra.soloTocco ? { soloTocco: true } : {}) }; }
@@ -385,7 +398,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       case 'scegli': {
         const mostra = () => {
           const diOperazione = new Set(e.opzioni.map(o => o.proposta?.op).filter(x => x && x !== 'niente')).size > 1;       // la domanda è «quale operazione?»: lì il carico di filato si tocca
-          const r = scelte(e.domanda, e.sotto ?? '', e.opzioni.map(o => ({ testo: o.testo, sotto: o.sotto, fn: () => vai(o.proposta), ...(diOperazione && o.proposta?.op === 'carico_filato' ? CARICO_A_TOCCO : {}) })));
+          const r = scelte(e.domanda, e.sotto ?? '', e.opzioni.map(o => ({ testo: o.testo, sotto: o.sotto, fn: () => vai(o.proposta), ...(diOperazione && o.proposta?.op === 'carico_filato' ? CARICO_A_TOCCO : {}), ...(o.siATocco ? { soloTocco: true, siATocco: true } : {}) })));
           attesa.proposta = proposta;                // serve se dice uno scaffale che non è tra le scelte
           return r;
         };
@@ -581,8 +594,11 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   }
   function eraRegistrata(s, e, chiave, frase) {
     nuova(); modo = null;
-    dette.add(s.chiave); if (risolta?.chiave === s.chiave) risolta = null;
-    const si = () => registra(e, chiave, frase), no = () => inizio('Va bene, non registro altro.', 'Qui sotto c\'è l\'ultima cosa fatta.');
+    detta(s.chiave);
+    // (resta in mente ancora per un po', contando da ADESSO: se alla domanda non tocca e ridice la stessa operazione, o dice «torna
+    //  all'inizio» e poi la rifà, la domanda torna. Prima qui si dimenticava, e la guardia si saltava a voce. Il Sì toccato passa.)
+    risolta = { chiave: s.chiave, azione: s.azione, testo: s.testo, ora: s.ora, esito: 'registrata', detta: true, vista: adesso() };
+    const si = () => { doppioToccato.add(chiave); return registra(e, chiave, frase); }, no = () => inizio('Va bene, non registro altro.', 'Qui sotto c\'è l\'ultima cosa fatta.');
     // (Ventiduesima passata: la domanda era solo scritta sotto, e la voce legge solo la frase grande. Chi ascolta sentiva «…era stata
     //  registrata» e rispondeva «ok», cioè «ho capito»: e si registrava un doppione. Ora la domanda si sente, e qui il SÌ si tocca
     //  sempre, per ogni operazione: è la guardia contro la registrazione doppia. Il «no» a voce vale, perché non scrive niente.)
@@ -621,13 +637,17 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       // lo dico e richiedo il Sì: può darsi che stia ripetendo proprio quella, credendo che non fosse andata.
       // Lo stesso vale per un dubbio che si è chiarito da solo senza che nessuna scena lo dicesse (la risposta arrivata in
       // ritardo): se non l'ha ancora visto, o se sta rifacendo proprio quell'operazione.
-      if (risolta?.esito === 'registrata' && risolta.chiave !== chiave && (!risolta.detta || (adesso() - risolta.ora < RIPETE_ENTRO && JSON.stringify(risolta.azione) === JSON.stringify(a)))) {
+      // (un esito non ancora detto lasciato nella memoria da un'altra scheda, o dalla pagina di prima: vale se è la STESSA operazione)
+      if (!risolta) { const r = risoltaInMemoria(); if (r && r.chiave !== chiave && !dette.has(r.chiave) && !esiti.has(r.chiave)) risolta = { ...r, esito: 'registrata', detta: false, daMemoria: true }; }
+      const stessaDiPrima = () => JSON.stringify(risolta.azione) === JSON.stringify(a);
+      if (risolta?.esito === 'registrata' && risolta.chiave !== chiave && !doppioToccato.has(chiave)
+        && (risolta.daMemoria ? stessaDiPrima() : (!risolta.detta || (adesso() - (risolta.vista ?? risolta.ora) < RIPETE_ENTRO && stessaDiPrima())))) {
         // …ma prima la rileggo: da un'altra scheda può essere stata annullata nel frattempo, e allora non c'è più niente da dire
         // (se non riesco a leggerla resta com'era: lo dico e chiedo)
         const r = risolta;
         let ancora; try { ancora = await conTempo(azioni.recupera(r.azione, r.chiave)); } catch { ancora = undefined; }
         if (ancora !== null) return eraRegistrata(r, e, chiave, frase);
-        dette.add(r.chiave); if (risolta?.chiave === r.chiave) risolta = null;
+        detta(r.chiave); if (risolta?.chiave === r.chiave) risolta = null;
       }
       if (sospesa && sospesa.chiave !== chiave) {
         const s = sospesa, x = await chiarisci();
@@ -678,7 +698,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       }
       // fatta, e lo vede adesso: se era rimasta in dubbio (un «Riprova») il dubbio è finito
       const eraInDubbio = sospesa?.chiave === chiave || esiti.has(chiave);
-      esiti.set(chiave, 'registrata'); dette.add(chiave);
+      esiti.set(chiave, 'registrata'); detta(chiave);
       if (sospesa?.chiave === chiave) sospendi(null);
       if (risolta?.chiave === chiave || risolta?.detta) risolta = null;        // l'ha vista, e nel frattempo ha registrato altro: non serve più
       const quando = trovata ? oraDelSi.get(chiave) : ora;
@@ -708,7 +728,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
       if (r) {
         // se l'aveva già chiarita la risposta arrivata in ritardo, l'ultima è già a posto (con l'ora del Sì): non la tocco
         if (esiti.get(chiave) !== 'registrata') chiarita({ chiave, testo: testoUltima(e), ora: sospesa?.chiave === chiave ? sospesa.ora : (oraDelSi.get(chiave) ?? adesso()) }, 'registrata', r.annulla);
-        dette.add(chiave); if (risolta?.chiave === chiave) risolta = null;       // lo vede adesso: «Fatto»
+        detta(chiave); if (risolta?.chiave === chiave) risolta = null;       // lo vede adesso: «Fatto»
         await dopoScrittura(null);
         return fatto(e, r);
       }
@@ -834,7 +854,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     // «è arrivata la nocciola, la castagna oggi»: l'«arrivata» è della nocciola, della castagna dice solo «oggi» (arriva oggi?)
     if (nominate.length > 1 && altre.some(d => TEMPO_ARRIVO.has(d.x) && d.i > primo)) return DUBBIO;
     if (!speciali.length) {
-      if (!nominate.length) return numeri.length ? DUBBIO : { tipo: 'tutte' };
+      if (!nominate.length) return numeri.length || haSolo ? DUBBIO : { tipo: 'tutte' };      // («è arrivata solo una riga»: «solo» senza dire quale non è «tutto»)
       if (haSolo && haTutto) return DUBBIO;                                    // «tutto» e «solo» insieme: non so quale dei due vale
       if (nuda && w[0] === 'e') return DUBBIO;                                 // «e la castagna» detto a voce è «e la castagna?»: sta chiedendo
       if (!nuda && !SEGNO_ARRIVO.test(t)) return DUBBIO;                       // «la castagna oggi», «la castagna adesso»: non dice che è arrivata
@@ -996,7 +1016,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         return scena({ tipo: 'scelte', dire: r.dire, pulsanti: [P('Sì, annulla', si, { stile: 'no' }), P('No, lascia così', no)] });
       }
       dimentica();
-      if (risolta && risolta.ora === u.ora && risolta.testo === u.testo) { dette.add(risolta.chiave); risolta = null; }   // era quella rimasta in dubbio: adesso non è più registrata
+      if (risolta && risolta.ora === u.ora && risolta.testo === u.testo) { detta(risolta.chiave); risolta = null; }   // era quella rimasta in dubbio: adesso non è più registrata
       await dopoScrittura(segno);
       return inizio('Annullato.', `Ho tolto: ${u.testo}.`);
     } catch (err) {
@@ -1186,7 +1206,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         //  «metti un avviso sul verde» non sono «un nome senza verbo». Lì resta tutto com'è, e il «sì» a voce non vale più.)
         // Un'AGGIUNTA non è una correzione («e anche due box di verde», «poi venti di thai sublime verde»): prima il cartello di prima
         // spariva in silenzio, col sì si scriveva solo la cosa nuova e lui credeva fatte tutte e due. Una cosa per volta: resta tutto com'è.
-        if ((c.tipo === 'cosa_fare' || c.tipo === 'proposta') && /^(e|ed)\b|\b(anche|pure|poi|ancora|inoltre)\b/.test(norm(testo)) && nominaQualcosa(testo)) return nonCapita('Non ho capito.', toccaSiONo());
+        if ((c.tipo === 'cosa_fare' || c.tipo === 'proposta') && (/^(e|ed)\b/i.test(testo.trim()) || /\b(anche|pure|poi|ancora|inoltre|piu|altri|altre|dopo|adesso)\b/.test(norm(testo))) && nominaQualcosa(testo)) return nonCapita('Non ho capito.', toccaSiONo());
         // Col pulsante grande acceso una frase senza verbo è l'operazione del pulsante, e così «devo tre box di verde», «sposta le rocche
         // del verde» saltavano il controllo qui sotto. Vale lo stesso: con una parola che non conosco non è una correzione.
         if (c.tipo === 'proposta' && !operazioneDetta(testo).operazione && nominaQualcosa(testo) && parolaSconosciuta(testo, PAROLE_DI_CHI_SI_CORREGGE)) return nonCapita('Non ho capito.', toccaSiONo());
@@ -1253,17 +1273,19 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
           if (parlaDiQui) { a.nonCapita = true; return ripeti('Non ho capito quali righe.', 'Toccale qui sotto: ogni tocco cambia una riga. Se di una riga è arrivato di meno, tocca «Ne sono arrivati meno».'); }
           // («non è arrivato tutto», «è arrivata metà», «manca qualcosa»: dice che NON è tutto, e io non so quali righe. Niente invito al sì,
           //  e il «sì» a voce dopo non vale più. Ogni frase che resta sulla lista passa di qui, anche quelle che poi finiscono in «Non ho capito.».)
-          if (DICE_MENO.test(norm(testo))) a.nonCapita = true;
+          if (l.tipo !== 'tutte' && DICE_MENO.test(norm(testo))) a.nonCapita = true;      // (se l'ho capita come «tutto», «…non manca niente», il sì resta)
           if (l.tipo === 'tutte' || c.tipo === 'domanda' || (c.tipo === 'proposta' && c.proposta.op === 'arrivo'))
             return ripeti('Le righe sono come le hai lasciate.', !a.si ? 'Tocca le righe che sono arrivate.' : a.nonCapita ? 'Se sono giuste tocca il pulsante verde; altrimenti tocca le righe da cambiare.'
               : 'Se è giusto così di\' «sì» o tocca il pulsante verde; altrimenti tocca le righe da cambiare.');
         }
       }
       if (a.tipo === 'scegli') {
-        // («cosa mi consigli?» davanti a «È un'altra volta?», «È quella merce?», «Lo hai già ordinato?»: la domanda resta)
-        if (c.tipo === 'domanda' && c.giornata && a.opzioni.some(o => /^(s[iì]|no)(?![a-zà-ù])/i.test(o.testo))) return ripeti('Tocca una delle scelte.');
+        // (una domanda, «cosa mi consigli?», «cosa devo fare?», «cosa sta finendo?», davanti a «È un'altra volta?», «È quella merce?»,
+        //  «Lo hai già ordinato?»: la domanda sì/no resta)
+        if (c.tipo === 'domanda' && a.opzioni.some(o => /^(s[iì]|no)(?![a-zà-ù])/i.test(o.testo))) return ripeti('Tocca una delle scelte.');
         if (c.tipo === 'si' || c.tipo === 'no') {
           const adatte = a.opzioni.filter(o => (c.tipo === 'si' ? /^s[iì](?![a-zà-ù])/i : /^no(?![a-zà-ù])/i).test(o.testo));
+          if (adatte.length === 1 && adatte[0].siATocco) return ripeti('Qui si risponde col tocco.', 'Tocca una delle scelte sullo schermo.');      // («Sì, è un'altra volta»: una guardia contro il doppione)
           return adatte.length === 1 ? adatte[0].fn() : ripeti('Tocca una delle scelte.');
         }
         // una risposta che comincia con «no» non sceglie mai un pulsante «Sì» («no, il verde» a «Ho capito Thai Sublime Verde. È giusto?»)
@@ -1278,6 +1300,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // e «Filato che carico»): non scelgo io l'altra voce, si tocca.
         const g = gettoni(testo), ancheIlCarico = g.length > 0 && a.opzioni.some(x => x.caricoATocco && g.every(k => gettoni(x.testo).includes(k)));
         if (o && !o.scaffaleNonTraLeScelte && ancheIlCarico) return ripeti('Tocca una delle scelte.');
+        if (!o && g.length > 0 && a.opzioni.some(x => x.siATocco && g.every(k => gettoni(x.testo).includes(k)))) return ripeti('Qui si risponde col tocco.', 'Tocca una delle scelte sullo schermo.');   // (le parole di «Sì, è un'altra volta»)
         // Le parole dette vanno bene solo per lui («in magazzino» con «Li carico in magazzino»), o la frase parla di un carico: lo dico,
         // e la domanda resta (non la prendo per una frase nuova).
         if (!o && (ancheIlCarico || (/\bcaric/.test(norm(testo)) && a.opzioni.some(x => x.caricoATocco)))) return ripeti('Il carico di filato si sceglie col tocco.', 'Tocca una delle scelte sullo schermo.');

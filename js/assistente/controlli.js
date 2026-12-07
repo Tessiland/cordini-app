@@ -135,7 +135,8 @@ function giaFatto(movimenti, idProdotto, tipo, quantita, adesso = Date.now()) {
     && adesso - millis(m.timestamp) >= 0 && adesso - millis(m.timestamp) < DUE_MINUTI);
 }
 const ripetuto = (p, m, cosa) => scegli(`Hai già ${cosa} alle ${oraBreve(m.timestamp)}. È un'altra volta?`, [
-  { testo: 'Sì, è un\'altra volta', sotto: 'lo registro di nuovo', proposta: conScelta(p, { ripetutoOk: true }) },
+  // (siATocco: è una guardia contro la registrazione doppia, come «Vuoi registrare anche questa?»: questo Sì si tocca)
+  { testo: 'Sì, è un\'altra volta', sotto: 'lo registro di nuovo', proposta: conScelta(p, { ripetutoOk: true }), siATocco: true },
   { testo: 'No, è quello di prima', sotto: 'non registro niente', proposta: { op: 'niente' } }]);
 
 // ── Esiti
