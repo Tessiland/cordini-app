@@ -1267,7 +1267,9 @@ function renderStorico() {
     const data  = ts ? ts.toLocaleDateString('it-IT') : '—';
     const ora   = ts ? ts.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '';
     const cfg   = tipoConfig[m.tipo] ?? { label: m.tipo ?? '—', cls: '' };
-    const isPos = m.tipo !== 'prelievo';
+    // una rettifica può essere in meno (l'annullo di un carico fatto dalla schermata semplice ha quantità negativa): prima usciva «+-40»
+    const q     = Number(m.quantita ?? 0);
+    const isPos = m.tipo !== 'prelievo' && !(q < 0);
     const segno = isPos ? '+' : '−';
     const nota  = m.nota ? `<span class="storico-mov-nota">${m.nota}</span>` : '';
 
@@ -1276,7 +1278,7 @@ function renderStorico() {
         <div class="storico-mov-data">${data}<br>${ora}</div>
         <div class="storico-mov-prodotto" title="${m.nomeProdotto ?? ''}">${m.nomeProdotto ?? '—'}${nota}</div>
         <div><span class="storico-mov-tipo ${cfg.cls}">${cfg.label}</span></div>
-        <div class="storico-mov-qty ${isPos ? 'pos' : 'neg'}">${segno}${m.quantita ?? 0}</div>
+        <div class="storico-mov-qty ${isPos ? 'pos' : 'neg'}">${segno}${Number.isFinite(q) ? Math.abs(q) : (m.quantita ?? 0)}</div>
         <div class="storico-mov-dopo">${m.quantitaDopo ?? 0} <small>${m._unita}</small></div>
         <div class="storico-mov-operatore">${m.operatore ?? '—'}</div>
       </div>`;
