@@ -90,13 +90,15 @@ function gettoni(testo) {
 // Il carico di filato, quando la domanda è «quale operazione?», si sceglie solo col tocco (dal giro dopo la diciottesima passata): a voce
 // non ci si arriva, e una risposta che andrebbe bene anche per lui («filato» con «Prendo filato» e «Carico filato») non sceglie l'altra.
 const CARICO_A_TOCCO = { soloTocco: true, caricoATocco: true };
+// Davanti alla lista di un arrivo: parole che dicono che NON è arrivato tutto
+const DICE_MENO = /\b(non|manca|mancano|meta|quasi|parte|niente|nulla|nessun[oa]?|meno)\b/;
 // A quale famiglia di verbi appartiene ogni operazione (le stesse famiglie di operazioneDetta, in testi.js)
 const FAMIGLIA_DI = { carico_rocche: 'carico', carico_filato: 'carico', prelievo_filato: 'prelievo', prelievo_rocche: 'prelievo', etichette: 'etichette', ordine_filato: 'ordine' };
 // davanti al cartello: una correzione del numero è una frase fatta SOLO di queste parole, del numero e della sua unità
 // («no, erano cinquanta», «anzi quaranta rocche»). Con qualunque altra parola (un verbo, «il», «tra», «settimane») si chiede.
 const PAROLE_CORREZIONE = new Set(['no', 'anzi', 'invece', 'pero', 'erano', 'era', 'sono', 'ne', 'e', 'facciamo', 'metti', 'scusa', 'volevo', 'dire', 'un', 'una']);
 // le parole di chi si corregge davanti a un cartello nominando un'altra cosa («no, volevo dire il verde», «scusa, intendevo il limone»)
-const PAROLE_DI_CHI_SI_CORREGGE = new Set([...PAROLE_CORREZIONE, 'intendevo', 'sbagliato', 'sbagliata', 'meglio', 'voglio', 'vorrei', 'dico', 'dicevo', 'cioe', 'invece', 'piuttosto', 'scusami', 'confuso', 'sbagliavo']);
+const PAROLE_DI_CHI_SI_CORREGGE = new Set([...PAROLE_CORREZIONE, 'intendevo', 'sbagliato', 'sbagliata', 'meglio', 'dico', 'dicevo', 'cioe', 'invece', 'piuttosto', 'scusami', 'confuso', 'sbagliavo']);
 const DICE_CORREZIONE = new Set(['no', 'anzi', 'invece', 'pero', 'erano', 'era', 'sono', 'facciamo', 'metti', 'volevo']);
 // …e quelle che possono accompagnare un sì che ripete la quantità del cartello («sì, sono trenta»)
 const INIZIO_SI = new Set(['si', 'confermo', 'ok', 'okay', 'esatto', 'giusto', 'certo']);
@@ -581,8 +583,11 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     nuova(); modo = null;
     dette.add(s.chiave); if (risolta?.chiave === s.chiave) risolta = null;
     const si = () => registra(e, chiave, frase), no = () => inizio('Va bene, non registro altro.', 'Qui sotto c\'è l\'ultima cosa fatta.');
-    attesa = { tipo: 'conferma', si, no, aTocco: e.azione?.tipo === 'carico_filato' };       // (un secondo carico di filato: anche questo sì si tocca)
-    return scena({ tipo: 'scelte', tono: 'errore', dire: `L'operazione di prima era stata registrata: ${s.testo}, delle ${oraBreve(new Date(s.ora))}.`, sotto: 'Vuoi registrare anche questa?',
+    // (Ventiduesima passata: la domanda era solo scritta sotto, e la voce legge solo la frase grande. Chi ascolta sentiva «…era stata
+    //  registrata» e rispondeva «ok», cioè «ho capito»: e si registrava un doppione. Ora la domanda si sente, e qui il SÌ si tocca
+    //  sempre, per ogni operazione: è la guardia contro la registrazione doppia. Il «no» a voce vale, perché non scrive niente.)
+    attesa = { tipo: 'conferma', si, no, aTocco: true };
+    return scena({ tipo: 'scelte', tono: 'errore', dire: `L'operazione di prima era stata registrata: ${s.testo}, delle ${oraBreve(new Date(s.ora))}. Vuoi registrare anche questa? Tocca la risposta sullo schermo.`, sotto: 'Vuoi registrare anche questa?',
       pulsanti: [P('Sì, registra anche questa', si, { stile: 'si' }), P('No, basta quella', no, { stile: 'no' })] });
   }
   // All'apertura della pagina: se era rimasta un'operazione in dubbio la chiarisco subito e lo dico. Ritorna la scena da
@@ -1107,6 +1112,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
   const lasciaStare = () => inizio('Va bene, non registro niente.', 'Dimmi di nuovo cosa vuoi fare.');
   const toccaSiONo = () => (corrente.tipo === 'cartello' ? 'Tocca SÌ per registrare, oppure NO.' : 'Tocca una delle scelte.');
   const TOCCA_IL_SI = () => (corrente.tipo === 'cartello' ? 'Guarda il cartello: se è giusto tocca SÌ sullo schermo, altrimenti tocca NO.' : 'Tocca una delle scelte sullo schermo.');
+  const DETTO_A_TOCCO = () => (attesa?.op === 'carico_filato' ? 'Il carico di filato si conferma col tocco.' : 'Qui si risponde col tocco.');
 
   // ── Le porte per la pagina
   async function frase(testo) {
@@ -1157,7 +1163,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         if (a.nonCapita && (c.tipo === 'si' || confermaBloccata || siConLaQuantita(testo, a)))
           return ripeti('La frase di prima non l\'ho capita: non ho cambiato niente.', corrente.tipo === 'cartello' ? 'Se quello che vedi è giusto tocca SÌ sullo schermo, altrimenti tocca NO.' : 'Tocca una delle scelte sullo schermo.');
         if (filatoATocco && (c.tipo === 'si' || confermaBloccata || siConLaQuantita(testo, a)))
-          return ripeti('Il carico di filato si conferma col tocco.', TOCCA_IL_SI());
+          return ripeti(DETTO_A_TOCCO(), TOCCA_IL_SI());
         if (c.tipo === 'si' || c.tipo === 'no') return c.tipo === 'si' ? a.si() : a.no();
         if (c.tipo === 'domanda' && c.quale === 'altro') return ripeti(toccaSiONo());          // «va bene?», «giusto?»: sta chiedendo a me, e la risposta è sullo schermo
         if (siConLaQuantita(testo, a)) return a.si();
@@ -1178,6 +1184,12 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         //  carrello…», «ho preso… dal corriere», «mi hanno portato…». Lì si chiede anche davanti a un cartello.)
         // (e non quando nella frase c'è una parola che non conosco, tolte quelle di chi si corregge: «sposta le rocche del verde»,
         //  «metti un avviso sul verde» non sono «un nome senza verbo». Lì resta tutto com'è, e il «sì» a voce non vale più.)
+        // Un'AGGIUNTA non è una correzione («e anche due box di verde», «poi venti di thai sublime verde»): prima il cartello di prima
+        // spariva in silenzio, col sì si scriveva solo la cosa nuova e lui credeva fatte tutte e due. Una cosa per volta: resta tutto com'è.
+        if ((c.tipo === 'cosa_fare' || c.tipo === 'proposta') && /^(e|ed)\b|\b(anche|pure|poi|ancora|inoltre)\b/.test(norm(testo)) && nominaQualcosa(testo)) return nonCapita('Non ho capito.', toccaSiONo());
+        // Col pulsante grande acceso una frase senza verbo è l'operazione del pulsante, e così «devo tre box di verde», «sposta le rocche
+        // del verde» saltavano il controllo qui sotto. Vale lo stesso: con una parola che non conosco non è una correzione.
+        if (c.tipo === 'proposta' && !operazioneDetta(testo).operazione && nominaQualcosa(testo) && parolaSconosciuta(testo, PAROLE_DI_CHI_SI_CORREGGE)) return nonCapita('Non ho capito.', toccaSiONo());
         if (c.tipo === 'cosa_fare' && !c.voci && !c.arrivo && !c.perRegola) {
           if (a.op && NOME_OP[a.op] && !parolaSconosciuta(testo, PAROLE_DI_CHI_SI_CORREGGE)) { detti = []; return vai(base(a.op, testo, c.quantita)); }
           return nonCapita('Non ho capito.', toccaSiONo());
@@ -1192,7 +1204,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // («ordino» all'orecchio del programma somiglia a «Cordino»: qui è il verbo, e non conta tra i nomi.)
         const soloVerbo = (c.tipo === 'proposta' && c.proposta.op !== 'arrivo') || (c.tipo === 'cosa_fare' && !!c.voci && !c.arrivo);
         if (soloVerbo && !nominaQualcosa(norm(testo).replace(/\bordin[oa]\b/g, ' ')))
-          return filatoATocco ? ripeti('Il carico di filato si conferma col tocco.', TOCCA_IL_SI()) : nonCapita('Non ho capito.', toccaSiONo());
+          return filatoATocco ? ripeti(DETTO_A_TOCCO(), TOCCA_IL_SI()) : nonCapita('Non ho capito.', toccaSiONo());
         // una frase senza capo né coda (o un «non…» senza verbo): resta tutto com'è, e il «sì» a voce non vale più
         if (c.tipo === 'non_capito' || (c.tipo === 'negazione' && c.senzaVerbo)) return nonCapita('Non ho capito.', toccaSiONo());
       }
@@ -1239,12 +1251,17 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
           if (nominaRiga && caricoDiRiga())
             return ripeti('Questa merce è nell\'ordine qui sotto.', 'Per caricarla segna le righe che sono arrivate e conferma: così entra in magazzino una volta sola.');
           if (parlaDiQui) { a.nonCapita = true; return ripeti('Non ho capito quali righe.', 'Toccale qui sotto: ogni tocco cambia una riga. Se di una riga è arrivato di meno, tocca «Ne sono arrivati meno».'); }
+          // («non è arrivato tutto», «è arrivata metà», «manca qualcosa»: dice che NON è tutto, e io non so quali righe. Niente invito al sì,
+          //  e il «sì» a voce dopo non vale più. Ogni frase che resta sulla lista passa di qui, anche quelle che poi finiscono in «Non ho capito.».)
+          if (DICE_MENO.test(norm(testo))) a.nonCapita = true;
           if (l.tipo === 'tutte' || c.tipo === 'domanda' || (c.tipo === 'proposta' && c.proposta.op === 'arrivo'))
             return ripeti('Le righe sono come le hai lasciate.', !a.si ? 'Tocca le righe che sono arrivate.' : a.nonCapita ? 'Se sono giuste tocca il pulsante verde; altrimenti tocca le righe da cambiare.'
               : 'Se è giusto così di\' «sì» o tocca il pulsante verde; altrimenti tocca le righe da cambiare.');
         }
       }
       if (a.tipo === 'scegli') {
+        // («cosa mi consigli?» davanti a «È un'altra volta?», «È quella merce?», «Lo hai già ordinato?»: la domanda resta)
+        if (c.tipo === 'domanda' && c.giornata && a.opzioni.some(o => /^(s[iì]|no)(?![a-zà-ù])/i.test(o.testo))) return ripeti('Tocca una delle scelte.');
         if (c.tipo === 'si' || c.tipo === 'no') {
           const adatte = a.opzioni.filter(o => (c.tipo === 'si' ? /^s[iì](?![a-zà-ù])/i : /^no(?![a-zà-ù])/i).test(o.testo));
           return adatte.length === 1 ? adatte[0].fn() : ripeti('Tocca una delle scelte.');

@@ -21,12 +21,13 @@ const NO = new Set(['no', 'sbagliato', 'sbagliata', 'ferma', 'fermo', 'aspetta',
 //  «lascia com'è», cioè no. Ventunesima passata: lì registravano un doppione, o annullavano. Non si capisce → si tocca, o si dice «sì».)
 const RIEMPITIVI = new Set(['grazie', 'e', 'allora', 'dai', 'ecco', 'prego', 'pure']);
 export function siONo(frase) {
-  if (/\?\s*$/.test(String(frase ?? ''))) return null;                      // «va bene?», «giusto?»: sta chiedendo, non confermando
-  const w = norm(frase).split(' ').filter(t => t && !RIEMPITIVI.has(t));
+  if (/\?/.test(String(frase ?? ''))) return null;                           // «va bene?», «giusto?», «va bene?!», «sì? grazie»: sta chiedendo, non confermando
+  const tutte = norm(frase).split(' ').filter(t => t && !RIEMPITIVI.has(t)), w = tutte.filter(t => t !== 'cosi'), conCosi = w.length < tutte.length;
   if (!w.length || w.length > 4) return null;
+  if (w.every(t => NO.has(t))) return 'no';                                  // («così no»: «così» non toglie un no)
+  if (w[0] === 'non' && w.slice(1).every(t => SI.has(t))) return 'no';       // «non va bene», «non va bene così»
+  if (conCosi) return null;                                                  // «va bene così»: non è un sì (vedi sopra)
   if (w.every(t => SI.has(t))) return 'si';
-  if (w.every(t => NO.has(t))) return 'no';
-  if (w[0] === 'non' && w.slice(1).every(t => SI.has(t))) return 'no';       // «non va bene»
   return null;                                                               // «no, va bene così»: non si capisce, si tocca
 }
 
@@ -92,7 +93,7 @@ function qualeDomanda(t) {
   // altri modi di chiedere il consiglio del giorno («da dove comincio oggi?», «che lavoro c'è oggi?», «cosa c'è di urgente?», «cosa mi
   // consigli?»): forme intere, e valgono solo se la domanda non nomina un prodotto o un filato (lì si mostra la sua scheda)
   // (non «da dove comincio A sistemare lo scaffale?», «da dove parto COL palmare?»: quelle sono altre domande)
-  if (/\bda (dove|cosa|che cosa|che) (comincio|cominciamo|cominciare|inizio|iniziamo|iniziare|parto|partiamo|partire)\b(?! (a|ad) [a-z]+(are|ere|ire|rre)\b| (col|con|coi|dal|dalla|dallo|dai|sul|sulla|sullo|sui|nel|nella|nello|nei)\b)|\bche lavoro c e\b|\b(di|piu) urgent[ei]\b|\burgenz[ae]\b|\bpriorita\b|\b(mi|ci) consigli\b|\bconsigliami\b/.test(t)) return 'giornata';
+  if (/\bda (dove|cosa|che cosa|che) (comincio|cominciamo|cominciare|inizio|iniziamo|iniziare|parto|partiamo|partire)\b(?! (a|ad) [a-z]+(are|ere|ire|rre)\b| (col|con|coi|dal|dalla|dallo|dai|sul|sulla|sullo|sui|nel|nella|nello|nei) (?!(il |l |la )?(lavoro|giornata|magazzino)\b))|\bche lavoro c e\b|\b(di|piu) urgent[ei]\b|\burgenz[ae]\b|\bpriorita\b|\b(mi|ci) consigli\b|\bconsigliami\b/.test(t)) return 'giornata';
   return null;
 }
 

@@ -135,7 +135,7 @@ export function cosaProdurre(stato, adesso = Date.now()) {
   else if (siPuo.length) {
     // (se il filato basta per meno rocche di quelle che servono, a voce si dice: sulla scheda c'è, ma lui ascolta)
     const primo = siPuo[0], poco = primo.producibilita < bisogno(primo);
-    frasi.push(`Per primo ${primo.nome}: ${come(primo)} e il filato c'è${poco ? `, ma solo per ${rocche(primo.producibilita)}` : ''}. Ne servono almeno ${servono(primo)}.` + (siPuo.length > 1 ? ` Poi ${nomi(siPuo.slice(1))}.` : ''));
+    frasi.push(`Per primo ${primo.nome}: ${come(primo)} e il filato c'è${poco ? `, ma solo per ${rocche(primo.producibilita)}` : primo.producibilita < servono(primo) ? `, per ${rocche(primo.producibilita)}` : ''}. Ne servono almeno ${servono(primo)}.` + (siPuo.length > 1 ? ` Poi ${nomi(siPuo.slice(1))}.` : ''));
     if (fermi.length) frasi.push(`Manca il filato per ${nomi(fermi)}.`);
     if (nonSo.length) frasi.push(`Per ${nomi(nonSo)} non so dirti se il filato basta.`);
   } else if (nonSo.length) {
