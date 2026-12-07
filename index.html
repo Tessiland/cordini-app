@@ -18,6 +18,10 @@
     @media (min-width:768px){#schermata-semplice-link span{display:inline}}
     /* schermata-semplice-link, schermo stretto (palmare, telefono): il posto lo cede l'email, che si accorcia coi puntini; «Esci» non esce dallo schermo */
     .header-user{min-width:0;margin-left:.5rem} #logout-btn{flex-shrink:0}
+    /* lo stesso collegamento dentro il menu laterale, con la scritta */
+    .side-nav-link{display:flex;align-items:center;gap:.875rem;padding:.95rem 1.25rem;border-top:1px solid var(--border);color:var(--text-secondary);font-size:.95rem;font-weight:500;text-decoration:none;flex-shrink:0}
+    .side-nav-link i{font-size:1.1rem;width:1.25rem;text-align:center;flex-shrink:0}
+    .side-nav-link:hover{color:var(--text-primary);background:var(--bg-elevated)}
   </style>
 </head>
 <body>
@@ -98,6 +102,8 @@
           <i class="fas fa-book-open"></i><span>Catalogo</span>
         </button>
       </div>
+      <!-- sul telefono e sul palmare il collegamento in alto è solo un microfono: qui c'è anche con la scritta -->
+      <a href="assistente.html" class="side-nav-link"><i class="fas fa-microphone"></i><span>Schermata semplice</span></a>
     </nav>
 
     <!-- CONTENT -->
@@ -173,10 +179,10 @@
         </div>
         <div class="alert-chip-bar">
           <button class="alert-chip active" data-filtro="tutti">Tutti</button>
-          <button class="alert-chip" data-filtro="fermi">🔴 <span id="alert-count-fermi">0</span></button>
-          <button class="alert-chip" data-filtro="esaurimento">🟠 <span id="alert-count-esaurimento">0</span></button>
-          <button class="alert-chip" data-filtro="mp">🔵 <span id="alert-count-mp">0</span></button>
-          <button class="alert-chip" data-filtro="manuale">📌 <span id="alert-count-manuale">0</span></button>
+          <button class="alert-chip" data-filtro="fermi">🔴 Fermi <span id="alert-count-fermi">0</span></button>
+          <button class="alert-chip" data-filtro="esaurimento">🟠 In esaurimento <span id="alert-count-esaurimento">0</span></button>
+          <button class="alert-chip" data-filtro="mp">🔵 Materia prima <span id="alert-count-mp">0</span></button>
+          <button class="alert-chip" data-filtro="manuale">📌 Manuali <span id="alert-count-manuale">0</span></button>
         </div>
         <div id="alert-inbox">
           <p class="empty-state">Caricamento…</p>

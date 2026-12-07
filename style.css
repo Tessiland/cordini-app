@@ -3079,7 +3079,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   font-size: .8rem;
 }
 .esistenze-table thead th {
-  background: var(--surface-2);
+  background: var(--bg-elevated);   /* (era var(--surface-2), mai definita: l'intestazione fissa era trasparente e le righe ci passavano sotto) */
   color: var(--text-muted);
   font-size: .68rem;
   font-weight: 600;
@@ -3551,7 +3551,7 @@ body.picking-active { overflow: hidden; }
   cursor: pointer;
   padding: .4rem .5rem;
   border-radius: var(--radius-sm);
-  display: flex;
+  /* (niente display qui: lo decide la regola «Desktop / Mobile» più su; scritto qui riaccendeva il pulsante anche sul computer) */
   align-items: center;
   justify-content: center;
   -webkit-tap-highlight-color: transparent;
@@ -3583,9 +3583,9 @@ body.picking-active { overflow: hidden; }
   top: 0; left: 0; bottom: 0;
   width: 260px;
   z-index: 200;
-  background: var(--surface-1);
+  background: var(--bg-card);   /* (era var(--surface-1), mai definita: il menu era trasparente) */
   border-right: 1px solid var(--border);
-  display: flex;
+  /* (niente display qui: lo decide la regola «Desktop / Mobile» più su) */
   flex-direction: column;
   transform: translateX(-100%);
   transition: transform .25s cubic-bezier(.4,0,.2,1);

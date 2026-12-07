@@ -16,7 +16,7 @@ const GUIDE = {
       'Il tag <b>PRIMA</b> indica la partita più vecchia: è quella che va spedita all\'hub per prima.',
     ],
     funzioni: [
-      { ic: 'fa-microphone',     txt: '<b>Schermata semplice</b> (pulsante col microfono, in alto) — la schermata con l\'assistente: carico delle rocche, prelievo del filato, arrivi ed etichette, a voce o con pochi tocchi. Da lì «Menu completo» riporta qui' },
+      { ic: 'fa-microphone',     txt: '<b>Schermata semplice</b> (pulsante col microfono, in alto; sul telefono anche in fondo al menu) — la schermata con l\'assistente: carico delle rocche, prelievo del filato, arrivi ed etichette, a voce o con pochi tocchi. Da lì «Menu completo» riporta qui' },
       { ic: 'fa-plus-minus',     txt: '<b>+ / −</b> — aggiornano la quantità e registrano il movimento' },
       { ic: 'fa-pen',            txt: '<b>Matita</b> — modifica i dati del prodotto (nome, soglia, ubicazione, partita…)' },
       { ic: 'fa-layer-group',    txt: '<b>Aggiungi partita</b> — crea una seconda partita dello stesso colore, con ubicazione propria' },
@@ -31,7 +31,7 @@ const GUIDE = {
     titolo: 'Alert',
     flusso: [
       'La dashboard è divisa in <b>3 corsie</b> per capire subito il tipo di problema.',
-      'Usa i <b>chip filtro</b> in cima per vedere solo una corsia: 🔴 produzione ferma, 🟠 scorte in esaurimento, 🔵 materia prima, 📌 manuali.',
+      'Usa i <b>filtri</b> in cima per vedere solo una corsia: 🔴 Fermi (produzione ferma), 🟠 In esaurimento, 🔵 Materia prima, 📌 Manuali.',
       'Clicca su qualsiasi riga per espandere il dettaglio con le metriche complete.',
       'In fondo alla vista "Tutti" c\'è il cassetto <b>In osservazione</b> (2–8 settimane): clicca per espandere.',
       'Per segnalare un evento futuro (tutorial, promozione) clicca <b>+ Nuovo</b>: scegli il prodotto, scrivi le note e inserisci la data dell\'evento.',
@@ -53,7 +53,7 @@ const GUIDE = {
   ordini: {
     titolo: 'Ordini Fornitori',
     flusso: [
-      'Clicca <b>Aggiorna proposte</b> per vedere i prodotti sotto soglia, già raggruppati per fornitore.',
+      'Aprendo la sezione trovi già i prodotti sotto soglia, raggruppati per fornitore. <b>Aggiorna</b> li ricalcola se nel frattempo il magazzino è cambiato.',
       'Modifica le quantità se necessario e deseleziona le righe che non vuoi ordinare.',
       'Imposta la <b>data di spedizione</b> (default o riga per riga) e clicca <b>Crea Ordine</b>.',
       'Copia il testo dell\'email e mandalo al fornitore. L\'ordine è salvato nello <b>Storico</b>.',

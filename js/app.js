@@ -1,13 +1,13 @@
 import { initFirebase }            from './firebase.js';
 import { initAuth }                from './auth.js';
-import { initNav, initModals }     from './nav.js';
+import { initNav, initModals, onViewActivate } from './nav.js';
 import { initFornitori }           from './fornitori.js';
 import { initTipologie }           from './tipologie.js';
 import { initMagazzino, setOperatore } from './magazzino.js';
 import { initProdottoFinito, setOperatorePF } from './prodotto-finito.js';
 import { initCatalogo }                       from './catalogo.js';
 import { initOrdiniProduzione }               from './ordini-produzione.js';
-import { initOrdiniFornitori }               from './ordini-fornitori.js';
+import { initOrdiniFornitori, refreshProposte } from './ordini-fornitori.js';
 import { initEtichette }                     from './etichette.js';
 import { initBacheca }                       from './bacheca.js';
 import { initAlert }                          from './alert.js';
@@ -46,7 +46,12 @@ async function main() {
     try { initCatalogo(db, user.email); } catch (e) { console.error('initCatalogo:', e); }
     try { initOrdiniProduzione(db, user.email); } catch (e) { console.error('initOrdiniProduzione:', e); }
     try { initPickingMobile(db, user.email); } catch (e) { console.error('initPickingMobile:', e); }
-    try { initOrdiniFornitori(db); } catch (e) { console.error('initOrdiniFornitori:', e); }
+    try {
+      initOrdiniFornitori(db);
+      // le proposte si ricalcolano ogni volta che si apre la sezione Ordini: all'avvio i filati non sono ancora arrivati
+      // dall'archivio, e senza questo si leggeva «Nessun prodotto da ordinare» finché non si premeva «Aggiorna»
+      onViewActivate('ordini', refreshProposte);
+    } catch (e) { console.error('initOrdiniFornitori:', e); }
     try {
       initEtichette(db);
       document.getElementById('conferma-stampa-btn').addEventListener('click', () => {
