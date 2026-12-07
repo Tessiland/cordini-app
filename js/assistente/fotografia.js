@@ -28,7 +28,8 @@ const maiuscolaParole = s => String(s ?? '').toLowerCase().replace(/(^|[\s(\-'])
 function elencoBreve(nomi, max = 3) {
   const u = [...new Set(nomi)];
   if (u.length <= max) return u.length > 1 ? u.slice(0, -1).join(', ') + ' e ' + u[u.length - 1] : (u[0] ?? '');
-  return `${u.slice(0, max).join(', ')} e altri ${u.length - max}`;
+  const resto = u.length - max;
+  return `${u.slice(0, max).join(', ')} e ${resto === 1 ? 'un altro' : `altri ${resto}`}`;
 }
 
 // Un gruppo per prodotto: scorta totale, uscite totali, rocche producibili, stato
@@ -43,7 +44,15 @@ function perProdotto(stato, q) {
     g.stock += pf.quantitaRocche ?? 0;
     g.rotazione += q.rot[pf.id] ?? 0;
   }
+  // Le uscite di una partita archiviata restano uscite di quel prodotto, se il prodotto ha ancora righe vive: senza, finita e archiviata
+  // la partita vecchia il prodotto sembrava vendersi meno (o per niente) e spariva dal consiglio.
+  for (const pf of stato.prodottiFiniti) {
+    if (!pf.eliminato) continue;
+    const g = gruppi.get(`${pf.nome}||${pf.colore}`);
+    if (g) g.rotazione += q.rot[pf.id] ?? 0;
+  }
   for (const g of gruppi.values()) {
+    g.rotazione = Math.round(g.rotazione * 1e6) / 1e6;                 // (somme con la virgola: 17,500000000000004 non deve diventare una decina in più)
     const conRicetta = g.righe.find(r => (r.coloriComponenti ?? []).length);
     g.senzaRicetta = !conRicetta;
     g.ricetta = conRicetta?.coloriComponenti ?? [];
@@ -111,7 +120,7 @@ export function cosaProdurre(stato, adesso = Date.now()) {
   const q = quadro(stato, adesso), gruppi = [...perProdotto(stato, q).values()];
   const daFare = gruppi.filter(g => g.rotazione > 0 && g.settimaneStock < SETTIMANE_PRODUZIONE)
     .sort((a, b) => (a.settimaneStock - b.settimaneStock) || (b.rotazione - a.rotazione));
-  const servono = g => decina(Math.max(1, g.rotazione * SETTIMANE_PRODUZIONE - g.stock));
+  const servono = g => decina(Math.max(1, Math.round((g.rotazione * SETTIMANE_PRODUZIONE - g.stock) * 1e6) / 1e6));
   const siPuo = daFare.filter(g => g.producibilita > 0);
   const nonSo = daFare.filter(g => g.producibilita === null);
   const fermi = daFare.filter(g => g.producibilita === 0);
@@ -123,13 +132,15 @@ export function cosaProdurre(stato, adesso = Date.now()) {
   const frasi = [];
   if (!daFare.length) frasi.push('Adesso non c\'è niente da produrre: quello che si vende basta per almeno un mese.');
   else if (siPuo.length) {
-    frasi.push(`Per primo ${siPuo[0].nome}: ${come(siPuo[0])} e il filato c'è. Ne servono almeno ${servono(siPuo[0])}.` + (siPuo.length > 1 ? ` Poi ${nomi(siPuo.slice(1))}.` : ''));
+    // (se il filato basta per meno rocche di quelle che servono, a voce si dice: sulla scheda c'è, ma lui ascolta)
+    const primo = siPuo[0], poco = primo.producibilita < servono(primo);
+    frasi.push(`Per primo ${primo.nome}: ${come(primo)} e il filato c'è${poco ? `, ma solo per ${rocche(primo.producibilita)}` : ''}. Ne servono almeno ${servono(primo)}.` + (siPuo.length > 1 ? ` Poi ${nomi(siPuo.slice(1))}.` : ''));
     if (fermi.length) frasi.push(`Manca il filato per ${nomi(fermi)}.`);
     if (nonSo.length) frasi.push(`Per ${nomi(nonSo)} non so dirti se il filato basta.`);
   } else if (nonSo.length) {
-    frasi.push(`Servirebbe ${nomi(nonSo)}, ma non so dirti se il filato basta.`);
+    frasi.push(`${nonSo.length > 1 ? 'Servirebbero' : 'Servirebbe'} ${nomi(nonSo)}, ma non so dirti se il filato basta.`);
     if (fermi.length) frasi.push(`Manca il filato per ${nomi(fermi)}.`);
-  } else frasi.push(`Servirebbe ${nomi(fermi)}, ma manca il filato.`);
+  } else frasi.push(`${fermi.length > 1 ? 'Servirebbero' : 'Servirebbe'} ${nomi(fermi)}, ma manca il filato.`);
   const base = daFare.length ? 'Guardo un mese avanti, sulle uscite degli ultimi due mesi. Le rocche che servono sono il minimo per arrivare a un mese di scorta.' : '';
   return { dire: frasi.join(' '), sotto: [base, sottoAnomalie(q)].filter(Boolean).join(' '), elenco };
 }

@@ -89,7 +89,8 @@ function qualeDomanda(t) {
   if (/\b(arriva|arrivano|arrivare|arrivera|arriveranno|arrivo|consegna|consegne|consegnano|spedizione|spedizioni|ordinat[oaie]|ordini|ordine)\b/.test(t)) return 'arrivare';
   // altri modi di chiedere il consiglio del giorno («da dove comincio oggi?», «che lavoro c'è oggi?», «cosa c'è di urgente?», «cosa mi
   // consigli?»): forme intere, e valgono solo se la domanda non nomina un prodotto o un filato (lì si mostra la sua scheda)
-  if (/\bda (dove|cosa|che cosa|che) (comincio|cominciamo|cominciare|inizio|iniziamo|iniziare|parto|partiamo|partire)\b|\bche lavoro c e\b|\b(di|piu) urgent[ei]\b|\burgenz[ae]\b|\bpriorita\b|\b(mi|ci) consigli\b|\bconsigliami\b/.test(t)) return 'giornata';
+  // (non «da dove comincio A sistemare lo scaffale?», «da dove parto COL palmare?»: quelle sono altre domande)
+  if (/\bda (dove|cosa|che cosa|che) (comincio|cominciamo|cominciare|inizio|iniziamo|iniziare|parto|partiamo|partire)\b(?! (a|ad|al|alla|allo|col|con|coi|dal|dalla|dallo|per|il|la|lo|le|gli|i|in|su|sul|sulla)\b)|\bche lavoro c e\b|\b(di|piu) urgent[ei]\b|\burgenz[ae]\b|\bpriorita\b|\b(mi|ci) consigli\b|\bconsigliami\b/.test(t)) return 'giornata';
   return null;
 }
 
@@ -176,7 +177,7 @@ export function capisci(frase, stato, { modo = null } = {}) {
     if (quale === 'arrivare') return { tipo: 'domanda', quale, pf: [], mp: mp.length <= 3 ? mp : [], conVerbo };
     if (quale === 'produrre') return { tipo: 'domanda', quale, pf: [], mp: [], conVerbo };
     if (suPF.length || suMP.length) return { tipo: 'domanda', quale: 'scheda', pf: suPF, mp: suMP, conVerbo };
-    return { tipo: 'domanda', quale: quale === 'giornata' ? 'produrre' : (quale ?? 'altro'), pf: [], mp: [], conVerbo };
+    return { tipo: 'domanda', quale: quale === 'giornata' ? 'produrre' : (quale ?? 'altro'), pf: [], mp: [], conVerbo, ...(quale === 'giornata' ? { giornata: true } : {}) };
   }
 
   let famiglia = d.operazione, scelta = false;

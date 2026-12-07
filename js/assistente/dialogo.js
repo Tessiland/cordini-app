@@ -92,13 +92,11 @@ function gettoni(testo) {
 const CARICO_A_TOCCO = { soloTocco: true, caricoATocco: true };
 // A quale famiglia di verbi appartiene ogni operazione (le stesse famiglie di operazioneDetta, in testi.js)
 const FAMIGLIA_DI = { carico_rocche: 'carico', carico_filato: 'carico', prelievo_filato: 'prelievo', prelievo_rocche: 'prelievo', etichette: 'etichette', ordine_filato: 'ordine' };
-// «sì» più il solo verbo, e nient'altro: «sì, lo carico», «sì carico io», «sì, le stampo»
-const SI_COL_VERBO = /^si( si)?( (lo|li|la|le|ne))? (carico|carica|caricalo|caricali|caricale|prendo|prendi|prendili|stampo|stampa|stampale|ordino)( io| pure)?$/;
 // davanti al cartello: una correzione del numero è una frase fatta SOLO di queste parole, del numero e della sua unità
 // («no, erano cinquanta», «anzi quaranta rocche»). Con qualunque altra parola (un verbo, «il», «tra», «settimane») si chiede.
 const PAROLE_CORREZIONE = new Set(['no', 'anzi', 'invece', 'pero', 'erano', 'era', 'sono', 'ne', 'e', 'facciamo', 'metti', 'scusa', 'volevo', 'dire', 'un', 'una']);
 // le parole di chi si corregge davanti a un cartello nominando un'altra cosa («no, volevo dire il verde», «scusa, intendevo il limone»)
-const PAROLE_DI_CHI_SI_CORREGGE = new Set([...PAROLE_CORREZIONE, 'intendevo', 'sbagliato', 'sbagliata', 'meglio', 'voglio', 'vorrei', 'dico', 'dicevo', 'cioe', 'invece', 'piuttosto']);
+const PAROLE_DI_CHI_SI_CORREGGE = new Set([...PAROLE_CORREZIONE, 'intendevo', 'sbagliato', 'sbagliata', 'meglio', 'voglio', 'vorrei', 'dico', 'dicevo', 'cioe', 'invece', 'piuttosto', 'aspetta', 'scusami', 'guarda', 'confuso', 'sbagliavo', 'devo']);
 const DICE_CORREZIONE = new Set(['no', 'anzi', 'invece', 'pero', 'erano', 'era', 'sono', 'facciamo', 'metti', 'volevo']);
 // …e quelle che possono accompagnare un sì che ripete la quantità del cartello («sì, sono trenta»)
 const INIZIO_SI = new Set(['si', 'confermo', 'ok', 'okay', 'esatto', 'giusto', 'certo']);
@@ -490,7 +488,10 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     // DI COSA parla: «carico trenta rocche di…», «prendo due box di…». Con «carico» da solo, o «sì, lo carico», le rocche sono solo la
     // materia di riserva: la frase dopo («verde indorama, tre») diventava un carico di rocche che nessuno aveva chiesto.
     const dettaLaMateria = /\b(rocc(a|he)|etichett[ae]|box|scatol[ae]|carton[ei]|filat[oi]|chil[oi]|kg)\b/.test(norm(p?.frase ?? ''));
-    const accendi = () => { if (dettaLaMateria || modo === op) modo = op; };
+    // (le etichette e l'ordine hanno una materia sola: lì non c'è dubbio. Se l'operazione l'ha scelta lui da un elenco, vale. In ogni
+    //  altro caso il pulsante grande di PRIMA si spegne: «Prendo filato» → «voglio caricare» → «tornado limone, tre» non è un prelievo.)
+    const senzaDubbio = op === 'etichette' || op === 'ordine_filato';
+    const accendi = () => { modo = (dettaLaMateria || senzaDubbio || modo === op || !!p?._scelto?.opOk) ? op : null; };
     if (cosa === 'prodotto' && (op === 'carico_rocche' || op === 'etichette')) { pulsanti.push(P('Scelgo dall\'elenco', () => guidaRocche(op))); accendi(); }
     if (cosa === 'filato' && NOME_OP[op]) { pulsanti.push(P('Scelgo dall\'elenco', () => guidaFilato(op))); accendi(); }
     pulsanti.push(casaP());
@@ -1123,7 +1124,10 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
     const filatoATocco = attesa?.tipo === 'conferma' && (attesa.op === 'carico_filato' || !!attesa.aTocco);
     const confermaBloccata = (!!attesa?.nonCapita || filatoATocco) && stessi.length === 1 && !!attesa.si && passi[stessi[0].id] === attesa.si;
     if (detto && stessi.length === 1 && passi[stessi[0].id] && !confermaBloccata) return passi[stessi[0].id]();
-    const c = capisci(testo, S(), { modo });
+    let c = capisci(testo, S(), { modo });
+    // I modi «larghi» di chiedere il consiglio del giorno («cosa mi consigli?», «da dove comincio?») valgono quando lo schermo è libero.
+    // Con un cartello o una domanda aperti sono una domanda qualunque, come prima: non devono portarsi via quello che c'è.
+    if (attesa && c.tipo === 'domanda' && c.giornata) c = { ...c, quale: 'altro' };
     // Con qualcosa di aperto che non è un elenco di scelte (un cartello, una domanda «quanti?», la lista di un arrivo) per questa frase
     // l'AI non si chiama sui nomi, da nessuna strada: lì una frase strana è più facilmente una risposta detta male. (Un tocco la riaccende.)
     aiFerma = !!attesa && attesa.tipo !== 'scegli';   // (con un elenco di scelte aperto, come dopo «Caricare rocche», l'AI serve eccome)
@@ -1177,20 +1181,19 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
           if (a.op && NOME_OP[a.op] && !parolaSconosciuta(testo, PAROLE_DI_CHI_SI_CORREGGE)) { detti = []; return vai(base(a.op, testo, c.quantita)); }
           return nonCapita('Non ho capito.', toccaSiONo());
         }
-        // Una frase fatta solo del verbo, senza un nome e senza un numero («sì, lo carico», «carico», «lo prendo»): davanti a un cartello
-        // non è un comando nuovo. Prima il cartello spariva in «Non ho capito quale prodotto», e la frase dopo poteva diventare un'altra
-        // operazione (diciannovesima passata: il carico di filato rifiutato a voce → «sì, lo carico» → un carico di ROCCHE). È un modo
-        // di insistere: per il carico di filato vale la risposta del «sì» (si tocca); per le altre operazioni «sì» più il loro verbo e
-        // nient'altro è un sì; in ogni altro caso il cartello resta com'è.
+        // Una frase che dice un'operazione ma non nomina niente («sì, lo carico», «carico», «lo prendo», «sì, caricali»): davanti a un
+        // cartello non è un comando nuovo, e NON è un sì. (Diciannovesima passata: il cartello spariva in «Non ho capito quale prodotto»
+        // e la frase dopo poteva diventare un'altra operazione. Ventesima: «sì» più un verbo, preso per un sì, confermava anche il
+        // cartello dell'operazione contraria, «Prendo…» → «sì, caricali». Quindi niente conferme col verbo.) Il cartello resta com'è:
+        // il carico di filato si tocca; gli altri si confermano con «sì» da solo, o col tocco. Vale anche quando la frase, col pulsante
+        // grande acceso, è diventata la domanda «Cosa vuoi fare?» (le voci): davanti a un cartello quella domanda non lo sostituisce.
         // («ordino» all'orecchio del programma somiglia a «Cordino»: qui è il verbo, e non conta tra i nomi. Con un numero che non ho
         //  saputo usare, il «sì» a voce dopo non vale più.)
-        if (c.tipo === 'proposta' && c.proposta.op !== 'arrivo' && !nominaQualcosa(norm(testo).replace(/\bordin[oa]\b/g, ' '))) {
-          // (il cartello di un arrivo dice «Carico…»: lì il verbo è quello del carico)
-          const famigliaCartello = a.arrivo ? 'carico' : FAMIGLIA_DI[a.op];
-          const stessa = !!famigliaCartello && FAMIGLIA_DI[c.proposta.op] === famigliaCartello;
-          if (filatoATocco && stessa) return ripeti('Il carico di filato si conferma col tocco.', TOCCA_IL_SI());
-          if (stessa && !a.nonCapita && SI_COL_VERBO.test(norm(testo))) return a.si();
-          return leggiFrase(testo).numeri.length ? nonCapita('Non ho capito.', toccaSiONo()) : ripeti('Non ho capito.', toccaSiONo());
+        const soloVerbo = (c.tipo === 'proposta' && c.proposta.op !== 'arrivo') || (c.tipo === 'cosa_fare' && !!c.voci && !c.arrivo);
+        if (soloVerbo && !nominaQualcosa(norm(testo).replace(/\bordin[oa]\b/g, ' '))) {
+          if (filatoATocco) return ripeti('Il carico di filato si conferma col tocco.', TOCCA_IL_SI());
+          if (leggiFrase(testo).numeri.length) return nonCapita('Non ho capito.', toccaSiONo());
+          return a.nonCapita ? ripeti('Non ho capito.', toccaSiONo()) : ripeti('Per confermare di\' solo «sì».', toccaSiONo());
         }
         // una frase senza capo né coda (o un «non…» senza verbo): resta tutto com'è, e il «sì» a voce non vale più
         if (c.tipo === 'non_capito' || (c.tipo === 'negazione' && c.senzaVerbo)) return nonCapita('Non ho capito.', toccaSiONo());
@@ -1276,7 +1279,7 @@ export function creaDialogo({ stato, azioni, stampa, adesso = () => Date.now(), 
         // (l'operazione è quella della domanda, se la domanda la sa; altrimenti quella del pulsante premuto. Senza pulsante: «ho fatto
         //  le rocche di thai sublime verde» → «prendo trenta» non è «trenta».)
         const opQui = a.op ?? modo, famigliaQui = FAMIGLIA_DI[opQui];
-        const altraOperazione = !!famigliaQui && opQui !== 'etichette' && !a.soggetto && operazioneDetta(risposta).famiglie.some(f => f !== famigliaQui);   // (le etichette non toccano il magazzino: «carico trenta rocche» a «Quante etichette?» sono trenta etichette)
+        const altraOperazione = !!famigliaQui && opQui !== 'etichette' && !a.soggetto && operazioneDetta(risposta).famiglie.some(f => f !== famigliaQui && !(opQui === 'carico_filato' && f === 'arrivo'));   // («ne sono arrivati tre» al carico di filato è contorno; le etichette non toccano il magazzino: «carico trenta rocche» a «Quante etichette?» sono trenta etichette)
         const n = altraOperazione ? null : numeroDetto(risposta, a.unita);
         if (Number.isInteger(n)) return consumata(() => a.ok(n));
         // Non è il numero. Dalla domanda escono solo i comandi veri (indietro, aiuto, annulla, una domanda) e una frase che nomina un
