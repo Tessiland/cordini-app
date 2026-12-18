@@ -1,12 +1,13 @@
 import {
   collection, query, orderBy, limit, onSnapshot, doc,
-  addDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp, writeBatch, getDocs
+  updateDoc, deleteDoc, serverTimestamp, writeBatch, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { openModal, closeModal } from './nav.js';
 import { aggiornaDatalists } from './tipologie.js';
 import { getProdotti } from './magazzino.js';
 import { getFornitori, normalizzaFornitore } from './fornitori.js';
 import { stampaEtichetta } from './etichette.js';
+import { leggiRocche, anteprimaFinestra, registraRocche, chiaveMovimento, creaProdottoFinito, ErroreRocche, visteFerme, fraseGia, NON_SO, NON_SO_ALTROVE } from './rocche.js';
 
 let db;
 let operatoreCorrente = 'Operatori';
@@ -37,6 +38,12 @@ export function initProdottoFinito(firestoreDb) {
   document.getElementById('form-prodotto-finito').addEventListener('submit', salva);
   document.getElementById('toggle-archivio-pf').addEventListener('click', toggleArchivio);
   document.getElementById('form-nuova-partita').addEventListener('submit', salvaNuovaPartita);
+  document.getElementById('form-rocche').addEventListener('submit', confermaRocche);
+  document.getElementById('rocche-quante').addEventListener('input', aggiornaAnteprimaRocche);
+  document.getElementById('pf-altro-menu').addEventListener('click', gestisciAltro);
+  document.addEventListener('click', e => { if (!e.target.closest('#pf-altro-menu, .altro-pf-btn')) chiudiAltro(); });
+  window.addEventListener('scroll', chiudiAltro, true);
+  window.addEventListener('resize', chiudiAltro);
   document.getElementById('storico-movimenti-btn').addEventListener('click', apriStoricoMovimenti);
   document.getElementById('stampa-esistenze-btn').addEventListener('click', apriStampaEsistenze);
   document.getElementById('esistenze-tipologia').addEventListener('change', renderEsistenze);
@@ -96,6 +103,7 @@ function carica() {
     tuttiProdottiFiniti = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     render();
     if (archivioVisibile) renderArchivio();
+    aggiornaAnteprimaRocche();
     _onChangePF?.();
   }, err => console.error("Errore caricamento prodotti finiti:", err));
 }
@@ -220,7 +228,7 @@ function render() {
             <div style="display:flex;align-items:center;gap:.75rem">
               <div class="pf-colore-group-count">${partite.length} partite · ${totRocche} rocche totali</div>
               <button class="btn-ghost btn-sm aggiungi-partita-btn" data-id="${partite[0].id}"
-                style="font-size:.7rem;padding:.2rem .5rem;height:auto">
+                style="font-size:.75rem;padding:.2rem .5rem;height:auto">
                 <i class="fas fa-plus"></i> Partita
               </button>
             </div>
@@ -281,20 +289,7 @@ function creaRigaPartita(p, isPrima) {
       <div class="pf-color-unit">rocche</div>
     </div>
     <div class="pf-color-actions">
-      <button class="pf-qty-btn minus" data-id="${p.id}">−</button>
-      <button class="pf-qty-btn plus"  data-id="${p.id}">+</button>
-      <button class="pf-row-menu edit-pf-btn" data-id="${p.id}" title="Modifica">
-        <i class="fas fa-pen"></i>
-      </button>
-      <button class="pf-row-menu elimina-pf-btn" data-id="${p.id}" title="Archivia come eliminato">
-        <i class="fas fa-ban"></i>
-      </button>
-      <button class="pf-row-menu delete-pf-btn" data-id="${p.id}" data-nome="${p.colore}" title="Cancella definitivamente">
-        <i class="fas fa-trash"></i>
-      </button>
-      <button class="pf-row-menu print-label-btn" data-id="${p.id}" title="Stampa etichetta">
-        <i class="fas fa-tag"></i>
-      </button>
+      ${pulsantiRiga(p)}
     </div>
   `;
 
@@ -311,9 +306,9 @@ function creaRigaColore(p) {
   if (rocche === 0)                   stockClass = 'danger';
 
   const tipoBadge = p.tipoLavorazione === 'roccatura'
-    ? `<span class="tag tag-warning" style="font-size:.6rem">ROCCATURA</span>`
+    ? `<span class="tag tag-warning" style="font-size:.75rem">ROCCATURA</span>`
     : p.fornitore === 'IBRIDI'
-      ? `<span class="tag tag-ibrido" style="font-size:.6rem">IBRIDO</span>`
+      ? `<span class="tag tag-ibrido" style="font-size:.75rem">IBRIDO</span>`
       : '';
 
   const isStock = p.fornitore === 'STOCK';
@@ -349,24 +344,28 @@ function creaRigaColore(p) {
       <div class="pf-color-unit">rocche</div>
     </div>
     <div class="pf-color-actions">
-      <button class="pf-qty-btn minus" data-id="${p.id}">−</button>
-      <button class="pf-qty-btn plus"  data-id="${p.id}">+</button>
-      <button class="pf-row-menu edit-pf-btn" data-id="${p.id}" title="Modifica">
-        <i class="fas fa-pen"></i>
-      </button>
-      <button class="pf-row-menu elimina-pf-btn" data-id="${p.id}" title="Archivia come eliminato">
-        <i class="fas fa-ban"></i>
-      </button>
-      <button class="pf-row-menu delete-pf-btn" data-id="${p.id}" data-nome="${p.colore}" title="Cancella definitivamente">
-        <i class="fas fa-trash"></i>
-      </button>
-      <button class="pf-row-menu print-label-btn" data-id="${p.id}" title="Stampa etichetta">
-        <i class="fas fa-tag"></i>
-      </button>
+      ${pulsantiRiga(p)}
     </div>
   `;
 
   return row;
+}
+
+// ─── Pulsanti della riga ─────────────────────────────────────────
+// In vista restano i quattro di tutti i giorni; rettifica, archivio e cestino stanno dietro «⋯» (lotto B e C1):
+// prima erano sei in fila, col cestino accanto alla matita.
+function pulsantiRiga(p) {
+  return `<button class="pf-qty-btn minus" data-id="${p.id}" title="Togli rocche" aria-label="Togli rocche">−</button>
+      <button class="pf-qty-btn plus"  data-id="${p.id}" title="Carica rocche" aria-label="Carica rocche">+</button>
+      <button class="pf-row-menu edit-pf-btn" data-id="${p.id}" title="Modifica nome, scaffale, partita, SKU" aria-label="Modifica">
+        <i class="fas fa-pen"></i>
+      </button>
+      <button class="pf-row-menu print-label-btn" data-id="${p.id}" title="Stampa etichetta" aria-label="Stampa etichetta">
+        <i class="fas fa-tag"></i>
+      </button>
+      <button class="pf-row-menu altro-pf-btn" data-id="${p.id}" title="Altro: rettifica, archivia, cancella" aria-label="Altro" aria-haspopup="menu">
+        <i class="fas fa-ellipsis"></i>
+      </button>`;
 }
 
 // ─── Click delegato ──────────────────────────────────────────────
@@ -379,45 +378,144 @@ function gestisciClick(e) {
     apriNuovaPartita(id);
   } else if (btn.classList.contains('edit-pf-btn')) {
     apriModifica(id);
-  } else if (btn.classList.contains('elimina-pf-btn')) {
-    archivia(id);
-  } else if (btn.classList.contains('delete-pf-btn')) {
-    elimina(id, btn.dataset.nome);
+  } else if (btn.classList.contains('altro-pf-btn')) {
+    apriAltro(btn, id);
   } else if (btn.classList.contains('pf-qty-btn')) {
-    btn.disabled = true;
-    const azione = btn.classList.contains('plus') ? 'increment' : 'decrement';
-    aggiornaQuantita(id, azione).finally(() => { btn.disabled = false; });
+    apriRocche(id, btn.classList.contains('plus') ? 'carico' : 'prelievo');
   } else if (btn.classList.contains('print-label-btn')) {
     const p = tuttiProdottiFiniti.find(p => p.id === id);
     if (p) stampaEtichetta(p);
   }
 }
 
-// ─── Quantità ────────────────────────────────────────────────────
-async function aggiornaQuantita(idProdotto, azione) {
-  const p = tuttiProdottiFiniti.find(p => p.id === idProdotto);
+// ─── Rocche: carico, prelievo, rettifica (lotto C1, 18/12/2026) ──
+// «+» e «−» non registrano più una rocca per tocco: chiedono quante, fanno vedere il conto di prima e di dopo e,
+// alla conferma, scrivono UN movimento con quella quantità. La rettifica corregge un conto sbagliato e lascia
+// nello storico il prima e il dopo. Le scritture stanno in rocche.js.
+const ROCCHE_TESTI = {
+  carico:    { titolo: 'Carico rocche',   domanda: 'Quante rocche carichi?',         conferma: 'Carica' },
+  prelievo:  { titolo: 'Prelievo rocche', domanda: 'Quante rocche togli?',           conferma: 'Togli' },
+  rettifica: { titolo: 'Rettifica',       domanda: 'Quante rocche ci sono davvero?', conferma: 'Correggi' },
+};
+let roccheInCorso = null;   // { id, tipo, registra, viste, chiave, dubbio, cosa }: «viste» sono le rocche di quando ha aperto la finestra, «chiave» il nome del suo movimento
+// Operazioni rimaste senza risposta (la rete è caduta mentre si scriveva): «prodotto|operazione» → nome del movimento.
+// Chi riapre la stessa operazione sullo stesso prodotto riparte da quel nome, così se il primo tentativo era arrivato non si scrive due volte.
+const roccheDubbie = new Map();
+const voceDubbio = f => `${f.id}|${f.tipo}`;
+function esitoSaputo(f) {
+  f.dubbio = false;
+  if (roccheDubbie.get(voceDubbio(f)) === f.chiave) roccheDubbie.delete(voceDubbio(f));
+}
+
+function prodottoDelleRocche() {
+  return roccheInCorso ? tuttiProdottiFiniti.find(p => p.id === roccheInCorso.id) : null;
+}
+
+function apriRocche(id, tipo) {
+  const p = tuttiProdottiFiniti.find(p => p.id === id);
   if (!p) return;
-  const ref = doc(db, "prodotti_finiti", idProdotto);
+  const cosa = [p.nome, p.colore, p.partita, p.ubicazione].filter(Boolean).join(' · ');
+  const sospesa = roccheDubbie.get(voceDubbio({ id, tipo }));
+  roccheInCorso = { id, tipo, registra: false, viste: p.quantitaRocche ?? 0, chiave: sospesa ?? chiaveMovimento(db), dubbio: !!sospesa, cosa };
+  const testi = ROCCHE_TESTI[tipo];
+  document.getElementById('rocche-titolo').textContent   = testi.titolo;
+  document.getElementById('rocche-domanda').textContent  = testi.domanda;
+  document.getElementById('rocche-conferma').textContent = testi.conferma;
+  document.getElementById('rocche-prodotto').textContent = cosa;
+  document.getElementById('rocche-nota').classList.toggle('hidden', tipo !== 'rettifica');
+  document.getElementById('rocche-errore').textContent = '';
+  const campo = document.getElementById('rocche-quante');
+  campo.value = '';
+  aggiornaAnteprimaRocche();
+  openModal('modal-rocche');
+  campo.focus();
+}
+
+// Il conto sotto il campo: si aggiorna mentre si scrive e quando le rocche cambiano da un'altra parte (il palmare).
+// «viste» resta quella dell'apertura: se le rocche cambiano a finestra aperta la rettifica si ferma (visteFerme la porta a null,
+// e da lì non torna), e si rifà da capo (rocche.js).
+function aggiornaAnteprimaRocche() {
+  if (!roccheInCorso) return;
+  const f = roccheInCorso, p = prodottoDelleRocche();
+  f.viste = visteFerme(f.tipo, p, f.viste);
+  document.getElementById('rocche-anteprima').textContent =
+    anteprimaFinestra(f.tipo, p, document.getElementById('rocche-quante').value, f.viste, f.dubbio);
+}
+
+// Controlli e scrittura stanno in rocche.js (registraRocche): qui solo la finestra.
+async function confermaRocche(e) {
+  e.preventDefault();
+  if (!roccheInCorso || roccheInCorso.registra) return;
+  const inCorso = roccheInCorso;
+  const errEl   = document.getElementById('rocche-errore');
+  const btn     = document.getElementById('rocche-conferma');
+  const scritto = document.getElementById('rocche-quante').value;
+  const titolo  = ROCCHE_TESTI[inCorso.tipo].titolo;
+  errEl.textContent = '';
+  inCorso.registra = true;
+  btn.disabled = true;
   try {
-    await runTransaction(db, async t => {
-      const snap = await t.get(ref);
-      if (!snap.exists()) throw "Prodotto non trovato";
-      let nuova = (snap.data().quantitaRocche ?? 0) + (azione === 'increment' ? 1 : -1);
-      if (nuova < 0) nuova = 0;
-      t.update(ref, { quantitaRocche: nuova });
-      t.set(doc(collection(db, "movimenti_pf")), {
-        idProdotto,
-        nomeProdotto: `${p.fornitore} — ${p.nome} — ${p.colore}`,
-        tipo:         azione === 'increment' ? 'carico' : 'prelievo',
-        quantita:     1,
-        quantitaDopo: nuova,
-        operatore:    operatoreCorrente,
-        timestamp:    serverTimestamp()
-      });
-    });
+    const risposta = await registraRocche(db, inCorso.tipo, prodottoDelleRocche(), scritto, inCorso.viste, operatoreCorrente, inCorso.chiave, inCorso.dubbio);
+    esitoSaputo(inCorso);   // l'archivio ha risposto: adesso si sa com'è andata
+    if (risposta.errore) { errEl.textContent = risposta.errore; aggiornaAnteprimaRocche(); return; }
+    if (roccheInCorso === inCorso) { roccheInCorso = null; closeModal('modal-rocche'); }
+    // un tentativo di prima era arrivato all'archivio anche se la risposta si era persa: non si scrive due volte, e glielo si dice
+    if (risposta.gia) alert(`${titolo} · ${inCorso.cosa}\n${fraseGia(risposta, scritto)}`);
   } catch (err) {
-    console.error("Errore aggiornamento rocche:", err);
+    const mio = err instanceof ErroreRocche;
+    if (mio) esitoSaputo(inCorso);
+    else {
+      // la rete è caduta mentre si scriveva: non si sa se è arrivato. Il nome del movimento resta, per chi riprova
+      console.error("Errore rocche:", err);
+      inCorso.dubbio = true;
+      roccheDubbie.set(voceDubbio(inCorso), inCorso.chiave);
+    }
+    if (roccheInCorso === inCorso) {
+      // se intanto aveva chiuso la finestra si riapre: deve sapere com'è andata
+      errEl.textContent = mio ? err.message : NON_SO;
+      aggiornaAnteprimaRocche();
+      openModal('modal-rocche');
+    } else {
+      // intanto ha aperto un'altra finestra: l'avviso dice di quale operazione si parla
+      const operazione = `${titolo} · ${scritto.trim()} rocche · ${inCorso.cosa}`;
+      alert(mio ? `NON registrato: ${operazione}\n${err.message}` : `NON SO se è stato registrato: ${operazione}\n${NON_SO_ALTROVE}`);
+    }
+  } finally {
+    inCorso.registra = false;
+    btn.disabled = false;
   }
+}
+
+// ─── Menu «⋯» della riga: rettifica, archivia, cancella ──────────
+let altroId = null;
+
+function apriAltro(btn, id) {
+  const menu = document.getElementById('pf-altro-menu');
+  if (altroId === id && !menu.classList.contains('hidden')) { chiudiAltro(); return; }
+  altroId = id;
+  menu.classList.remove('hidden');
+  const r = btn.getBoundingClientRect();
+  const larg = menu.offsetWidth, alt = menu.offsetHeight;
+  const left = Math.max(8, Math.min(r.right - larg, window.innerWidth - larg - 8));
+  const top  = r.bottom + 4 + alt > window.innerHeight - 8 ? Math.max(8, r.top - alt - 4) : r.bottom + 4;
+  menu.style.left = `${left}px`;
+  menu.style.top  = `${top}px`;
+}
+
+function chiudiAltro() {
+  if (altroId === null) return;
+  altroId = null;
+  document.getElementById('pf-altro-menu').classList.add('hidden');
+}
+
+function gestisciAltro(e) {
+  const voce = e.target.closest('button')?.dataset.voce;
+  const id   = altroId;
+  chiudiAltro();
+  if (!voce || !id) return;
+  if (voce === 'rettifica')      apriRocche(id, 'rettifica');
+  else if (voce === 'archivia')  archivia(id);
+  else if (voce === 'cancella')  elimina(id, tuttiProdottiFiniti.find(p => p.id === id)?.colore ?? '');
 }
 
 // ─── Archivia / Ripristina / Elimina ────────────────────────────
@@ -453,9 +551,11 @@ async function salvaNuovaPartita(e) {
   const errEl   = document.getElementById('np-error');
   const saveBtn = e.target.querySelector('[type="submit"]');
   errEl.textContent = '';
+  const rocche = leggiRocche(document.getElementById('np-rocche').value, { minimo: 0, sku: sorgente.sku });
+  if (rocche.errore) { errEl.textContent = rocche.errore; return; }
   saveBtn.disabled  = true;
   try {
-    await addDoc(collection(db, "prodotti_finiti"), {
+    await creaProdottoFinito(db, {
       fornitore:        sorgente.fornitore,
       nome:             sorgente.nome,
       colore:           sorgente.colore,
@@ -465,16 +565,13 @@ async function salvaNuovaPartita(e) {
       sku:              sorgente.sku               ?? '',
       partita:          document.getElementById('np-partita').value.trim(),
       ubicazione:       document.getElementById('np-ubicazione').value.trim(),
-      quantitaRocche:   Number(document.getElementById('np-rocche').value),
-      eliminato:        false,
-      maiConsegnata:    true,
-      createdAt:        serverTimestamp()
-    });
+      quantitaRocche:   rocche.n
+    }, operatoreCorrente, 'partita nuova');
     apriGruppo(sorgente.fornitore, sorgente.nome);
     closeModal('modal-nuova-partita');
   } catch (err) {
     console.error("Errore salvataggio nuova partita:", err);
-    errEl.textContent = 'Errore nel salvataggio. Controlla la connessione.';
+    errEl.textContent = err instanceof ErroreRocche ? err.message : 'Errore nel salvataggio. Controlla la connessione.';
   } finally {
     saveBtn.disabled = false;
   }
@@ -563,11 +660,19 @@ function apriAggiungi() {
   document.getElementById('pf-colore-originale').classList.add('hidden');
   document.getElementById('pf-colore-stock').value = '';
   document.getElementById('pf-nome-multicolore').value = '';
+  mostraCampoRocche(true);
   impostaModalitaFornitore(false);
   coloriComponentiForm = [{ idFornitore: '', idProdotto: '', nomeColore: '', percentuale: 100 }];
   renderColoriComponentiForm();
   aggiornaDatalists();
   openModal('modal-prodotto-finito');
+}
+
+// Le rocche si scrivono solo quando il prodotto nasce. In modifica il campo sparisce (lotto C1): la matita riscriveva
+// la quantità senza lasciare un movimento, e poteva cancellare un prelievo fatto nel frattempo.
+function mostraCampoRocche(nuovo) {
+  document.getElementById('pf-rocche-group').classList.toggle('hidden', !nuovo);
+  document.getElementById('pf-rocche-nota').classList.toggle('hidden', nuovo);
 }
 
 function apriModifica(id) {
@@ -582,7 +687,8 @@ function apriModifica(id) {
   document.getElementById('pf-ubicazione').value = p.ubicazione   ?? '';
   document.getElementById('pf-partita').value    = p.partita      ?? '';
   document.getElementById('pf-sku').value        = p.sku          ?? '';
-  document.getElementById('pf-rocche').value     = p.quantitaRocche ?? 0;
+  document.getElementById('pf-rocche').value     = 0;      // in modifica il campo è nascosto e non si salva
+  mostraCampoRocche(false);
   document.getElementById('pf-soglia').value     = p.sogliaAvviso ?? 0;
   const lav = document.querySelector(`input[name="pf-lavorazione"][value="${p.tipoLavorazione ?? 'cordini'}"]`);
   if (lav) lav.checked = true;
@@ -660,6 +766,12 @@ async function salva(e) {
     }));
   }
 
+  const nuovo  = form.dataset.mode !== 'edit';
+  const rocche = nuovo
+    ? leggiRocche(document.getElementById('pf-rocche').value, { minimo: 0, sku: document.getElementById('pf-sku').value.trim() })
+    : null;
+  if (rocche?.errore) { errEl.textContent = rocche.errore; return; }
+
   saveBtn.disabled = true;
 
   const dati = {
@@ -670,27 +782,21 @@ async function salva(e) {
     ubicazione:       document.getElementById('pf-ubicazione').value.trim(),
     partita:          document.getElementById('pf-partita').value.trim(),
     sku:              document.getElementById('pf-sku').value.trim(),
-    quantitaRocche:   Number(document.getElementById('pf-rocche').value),
     sogliaAvviso:     Number(document.getElementById('pf-soglia').value),
     tipoLavorazione:  document.querySelector('input[name="pf-lavorazione"]:checked').value
   };
 
   try {
-    if (form.dataset.mode === 'edit') {
-      await updateDoc(doc(db, "prodotti_finiti", form.dataset.id), dati);
+    if (!nuovo) {
+      await updateDoc(doc(db, "prodotti_finiti", form.dataset.id), dati);   // la quantità non è tra i dati: resta quella dell'archivio
     } else {
-      await addDoc(collection(db, "prodotti_finiti"), {
-        ...dati,
-        eliminato:     false,
-        maiConsegnata: true,
-        createdAt:     serverTimestamp()
-      });
+      await creaProdottoFinito(db, { ...dati, quantitaRocche: rocche.n }, operatoreCorrente, 'prodotto nuovo');
     }
     apriGruppo(dati.fornitore, dati.nome);
     closeModal('modal-prodotto-finito');
   } catch (err) {
     console.error("Errore salvataggio prodotto finito:", err);
-    errEl.textContent = 'Errore nel salvataggio. Controlla la connessione.';
+    errEl.textContent = err instanceof ErroreRocche ? err.message : 'Errore nel salvataggio. Controlla la connessione.';
   } finally {
     saveBtn.disabled = false;
   }

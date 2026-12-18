@@ -86,7 +86,10 @@ const AIUTO = /\b(aiuto|aiutami|come funziona|come si usa|come si fa|cosa sai fa
 //    le altre («c'è», «ci sono», «abbiamo») solo se nella frase non c'è un'operazione.
 const DOMANDA_FORTE = /\b(cosa|chi|quale|quali|quanto|quanta|quanti|quante|quando|dove|dov|perche|come mai|dimmi|mi dici|mi sai dire|sai dirmi|fammi vedere|mostrami)\b/;
 const DOMANDA_DEBOLE = /\b(c e|ci sono|ce n e|ce ne sono|abbiamo|ho ancora|e rimasto|sono rimaste|sono rimasti|rimane|rimangono)\b/;
-function qualeDomanda(t) {
+function qualeDomanda(frase) {
+  // «prodotto finito» / «prodotti finiti» è il nome delle rocche nell'app, non una cosa che è finita (25ª passata del supervisore:
+  // «quale prodotto finito ha più rocche?» rispondeva «Sono finiti…»)
+  const t = frase.replace(/\b(prodott[oi]) finit[oi]\b/g, '$1');
   if (/\b(finendo|finisce|finiscono|finire|finit[oaie]|manca|mancano|scarseggia\w*|esaurit\w*|sotto scorta|ordinare|riordinare)\b/.test(t)) return 'finendo';
   if (/\b(produrre|produzione|produco|produciamo|fare|faccio|facciamo|lavorare)\b/.test(t)) return 'produrre';
   if (/\b(arriva|arrivano|arrivare|arrivera|arriveranno|arrivo|consegna|consegne|consegnano|spedizione|spedizioni|ordinat[oaie]|ordini|ordine)\b/.test(t)) return 'arrivare';

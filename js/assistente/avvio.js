@@ -48,6 +48,7 @@ async function avvia() {
     if (!utente) { if (partita) location.reload(); else vedi('accesso'); return; }   // uscito dall'app in un'altra scheda: si ricomincia dall'accesso
     if (partita) return;
     partita = true;
+    $('password').value = '';      // la password non resta scritta nella pagina dopo l'accesso
     vedi('attesa');
     apri(db, utente);
   });

@@ -116,6 +116,92 @@ function leggiSchede(sigle, quadro, stato, adesso) {
   return [...letti.values()].join(' ');
 }
 
+// ── Le domande «di cosa abbiamo di più» (o di meno): le schede le mette in ordine il programma, coi numeri del magazzino.
+//    L'AI sceglie quali cose citare, ma oltre la terza le metteva in un ordine suo (prova vera del 07/12: 9, 11, 10, 9, 7 box).
+//    Il programma mette in ordine quello che l'AI ha citato: non aggiunge e non toglie niente.
+//    L'ordine del programma è quello della GIACENZA (box e rocche che ci sono), quindi vale solo per le domande sulla giacenza.
+//    Si riconoscono solo queste forme INTERE, in fondo alla frase (24ª e 25ª passata del supervisore: un elenco di parole vietate
+//    non basta mai, «cosa abbiamo tolto di più», «di cosa c'è bisogno di più», «più box da ricevere» chiedono un'altra misura):
+//      · il verbo di quello che c'è, subito seguito da «di più» / «di meno»:      «di cosa abbiamo di più», «che filato c'è di meno»
+//      · il verbo di quello che c'è, o «con», seguito da «più» / «meno» e una cosa che si conta:
+//                                                                                 «di quale filato abbiamo più box», «il colore con più rocche»
+//      · lo stesso con «maggior / minor numero (o quantità)»:                     «il filato che abbiamo in maggior quantità»
+//      · «la giacenza più alta», «la scorta più bassa»
+//    Dopo può esserci solo una coda che non cambia la domanda («in magazzino», «al momento», «in totale», «per favore»).
+//    La forma in fondo non basta (26ª passata): conta anche DI CHE COSA parla la frase. «Qual è il prelievo con più rocche»,
+//    «la partita con più rocche», «il fornitore con più filati» finiscono allo stesso modo ma chiedono un'altra misura. Quindi:
+//      · prima della forma ci possono essere solo le parole di DI_CHE_PARLA (prodotti, filati, colori e le parole di servizio)
+//        e i nomi veri del magazzino («del Thai Sublime quale colore abbiamo di più»), tolte le formule di cortesia dell'inizio
+//        («dimmi», «volevo sapere»);
+//      · in tutta la frase c'è un solo «più» / «meno» / «maggiore» / «minore»: con due è un'altra domanda, o sono due domande.
+//    Mai con una negazione («non abbiamo più box» non chiede una classifica). In ogni altro caso resta l'ordine dell'AI.
+const COSE_CONTATE = '(?:box|rocche|rocca|cartoni|cartone|scatole|scatoloni|chili|kg|pezzi|filato|filati|filo|cordino|cordini|scorta|scorte|giacenza|merce|materiale|roba)';
+const C_E = '(?:ce ne sono|ce n e|ci sono rimast[oaie]|ci e rimast[oaie]|sono rimast[oaie]|e rimast[oaie]|ci sono|ci rimane|ci rimangono|ci resta|ci restano|rimane|rimangono|resta|restano|abbiamo|avete|hanno|ho|ha|c e|ce)';
+const CODA = '(?: (?:in magazzino|a magazzino|nel magazzino|in giacenza|sugli scaffali|disponibil[ei]|adesso|ora|oggi|al momento|in questo momento|attualmente|in assoluto|in totale|in tutto|di tutti|di tutte|per favore|per piacere|grazie mille|grazie|ok|scusa))*$';
+const diPiu = m => m[1];
+const maggiore = m => (m[1] === 'maggior' ? 'piu' : 'meno');
+const FORME_CLASSIFICA = [
+  [new RegExp(`\\b${C_E} di (piu|meno)${CODA}`), diPiu],
+  // «a più rocche»: così arriva dal microfono «ha più rocche»
+  [new RegExp(`\\b(?:${C_E}|con|col|a) (piu|meno) ${COSE_CONTATE}${CODA}`), diPiu],
+  [new RegExp(`\\b(?:${C_E}|con|col) (?:il |la |in |una )?(maggior|minor)e? (?:numero|quantita)(?: di ${COSE_CONTATE})?${CODA}`), maggiore],
+  [new RegExp(`\\b(?:${C_E}|con|col) (?:il |la |in |una )?(?:numero|quantita) (maggior|minor)e(?: di ${COSE_CONTATE})?${CODA}`), maggiore],
+  [new RegExp(`\\b(?:${C_E}|con|col) (?:il |la )?(?:giacenza|scorta|quantita|numero) piu (alt[ao]|grande|bass[ao]|piccol[ao])(?: di ${COSE_CONTATE})?${CODA}`), m => (/^(?:alt|grande)/.test(m[1]) ? 'piu' : 'meno')],
+];
+const NEGATA = /\b(?:non|nessun[oa]?|niente|mai|senza)\b/;
+const SEGNI = /\b(?:piu|meno|maggior[ei]?|minor[ei]?)\b/g;
+// formule dell'inizio che non cambiano la domanda
+const CORTESIA = /^(?:(?:ciao|buongiorno|buonasera|senti|ascolta|aspetta|scusa|scusami|allora|ok|va bene|ecco|dimmi|mi dici|mi sai dire|sai dirmi|puoi dirmi|mi puoi dire|mostrami|elencami|fammi vedere|fammi sapere|mi serve sapere|volevo sapere|vorrei sapere|ti volevo chiedere|volevo chiederti|per favore|per piacere|in ordine|un attimo|una domanda) )+/;
+// le parole che possono stare prima della forma: i prodotti, i filati, i colori e le parole di servizio. Una parola fuori da qui
+// (prelievo, carico, partita, scaffale, fornitore, ordine, vendiamo, quando…) vuol dire che la domanda parla d'altro.
+const DI_CHE_PARLA = new Set(('di del dello dei della delle degli cosa cos che quale quali qual e il lo la i gli le l un una cui ne ci ce in a nel'
+  + ' magazzino prodotto prodotti finito finiti filato filati filo colore colori cordino cordini rocca rocche box cartone cartoni articolo articoli'
+  + ' materiale roba merce tipo tipi tra fra tutto tutti tutte adesso ora oggi noi qui sono').split(' '));
+// I nomi veri del magazzino, parola per parola: nome e colore dei prodotti finiti, nome dei filati.
+export function nomiDelMagazzino(stato) {
+  const testi = [...(stato?.prodottiFiniti ?? []).filter(p => !p.eliminato).flatMap(p => [p.nome, p.colore]), ...(stato?.prodotti ?? []).map(m => m.nome)];
+  return new Set(testi.flatMap(x => norm(String(x ?? '')).split(' ')).filter(x => x.length > 1 && !/^\d+$/.test(x)));
+}
+// 'piu' = dalla più grande alla più piccola, 'meno' = il contrario, '' = la domanda non chiede una classifica della giacenza (o non è chiaro)
+// nomi: le parole dei nomi del magazzino (nomiDelMagazzino), che possono stare prima della forma
+export function versoClassifica(domanda, nomi = new Set()) {
+  const t = norm(domanda).replace(CORTESIA, '');
+  if (!t || NEGATA.test(t) || (t.match(SEGNI) ?? []).length !== 1) return '';
+  for (const [forma, verso] of FORME_CLASSIFICA) {
+    const m = t.match(forma);
+    if (m && t.slice(0, m.index).split(' ').filter(Boolean).every(p => DI_CHE_PARLA.has(p) || nomi.has(p))) return verso(m);
+  }
+  return '';
+}
+// Mette in ordine le sigle citate. Solo se sono tutte dello stesso tipo (tutte rocche o tutto filato) e si trovano tutte nel
+// magazzino; altrimenti le lascia come sono. Per le rocche conta il TOTALE del prodotto (lo stesso numero che si legge a voce) e
+// le righe dello stesso prodotto restano vicine.
+function inClassifica(sigle, verso, quadro, stato) {
+  if (!verso || sigle.length < 2) return sigle;
+  const tipo = quadro.daSigla.get(sigle[0]).tipo;
+  if (tipo !== 'pf' && tipo !== 'mp') return sigle;
+  const voci = [], primo = new Map();
+  for (const [i, s] of sigle.entries()) {
+    const x = quadro.daSigla.get(s);
+    if (x.tipo !== tipo) return sigle;
+    if (tipo === 'mp') {
+      const m = (stato.prodotti ?? []).find(r => r.id === x.id);
+      if (!m) return sigle;
+      voci.push({ s, i, totale: Number(m.quantitaDisponibile ?? 0), gruppo: i, riga: 0 });
+    } else {
+      const p = (stato.prodottiFiniti ?? []).find(r => r.id === x.id && !r.eliminato);
+      if (!p) return sigle;
+      const chiave = `${p.nome}||${p.colore}`;
+      if (!primo.has(chiave)) primo.set(chiave, i);
+      const totale = stato.prodottiFiniti.filter(r => !r.eliminato && r.nome === p.nome && r.colore === p.colore).reduce((n, r) => n + Number(r.quantitaRocche ?? 0), 0);
+      voci.push({ s, i, totale, gruppo: primo.get(chiave), riga: Number(p.quantitaRocche ?? 0) });
+    }
+  }
+  if (voci.some(v => !Number.isFinite(v.totale) || !Number.isFinite(v.riga))) return sigle;
+  const segno = verso === 'piu' ? -1 : 1;
+  return voci.sort((a, b) => segno * (a.totale - b.totale) || a.gruppo - b.gruppo || segno * (a.riga - b.riga) || a.i - b.i).map(v => v.s);
+}
+
 /**
  * Dalla risposta del server a qualcosa che il dialogo può usare.
  *  { tipo:'operazione', proposta:{ op, candidatiPF, candidatiMP, quantita } }   → va passata a daFuori() e ai controlli
@@ -123,8 +209,9 @@ function leggiSchede(sigle, quadro, stato, adesso) {
  *     le prime cose citate lette dal programma; taciuta: la frase dell'AI è stata scartata. (dire = frase + lettura: non lo usa più
  *     nessuno per la voce, la conversazione dice solo testo del programma.)
  *  { tipo:'niente', motivo }
+ * domanda: la frase di chi ha chiesto; serve solo a mettere in ordine le schede quando chiede «di cosa abbiamo di più» (o di meno).
  */
-export function leggiEsito(esito, quadro, stato, adesso = Date.now()) {
+export function leggiEsito(esito, quadro, stato, adesso = Date.now(), domanda = '') {
   if (!esito || typeof esito !== 'object') return niente('forma');
   const lista = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : []);
   const cosa = s => quadro.daSigla.get(s) ?? null;
@@ -146,7 +233,7 @@ export function leggiEsito(esito, quadro, stato, adesso = Date.now()) {
   if (esito.tipo === 'risposta') {
     const frase = typeof esito.risposta === 'string' ? esito.risposta.replace(/[*_#`<>|«»“”"]/g, '').replace(/\s+/g, ' ').trim() : '';
     if (!frase || frase.length > MASSIMO.risposta) return niente('risposta');
-    const sigle = lista(esito.schede).filter(cosa).slice(0, MASSIMO.schede);
+    const sigle = inClassifica(lista(esito.schede).filter(cosa).slice(0, MASSIMO.schede), versoClassifica(domanda, nomiDelMagazzino(stato)), quadro, stato);
     const elenco = sigle.map(s => scheda(cosa(s).tipo, cosa(s).id, stato, adesso)).filter(Boolean);
     const siPuoDire = !haNumeri(frase) && !diceFatto(frase);
     const nota = notaScritta(frase);
@@ -189,7 +276,7 @@ export function creaAI({ token, manda = (u, o) => fetch(u, o), url = '/api/assis
       if (r.status === 404 || r.status === 503) spenta = true;
       if (!r.ok) return niente(`server ${r.status}`);
       const j = await r.json();
-      return j?.ok === true ? leggiEsito(j.esito, quadro, stato, adesso) : niente('server');
+      return j?.ok === true ? leggiEsito(j.esito, quadro, stato, adesso, testo) : niente('server');
     })().catch(() => niente(ferma.signal.aborted ? 'tempo' : 'rete'));
     try { return await Promise.race([giro, tempo]); } finally { clearTimeout(timer); }
   };

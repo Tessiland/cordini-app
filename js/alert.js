@@ -529,7 +529,7 @@ function creaRigaManuale(a) {
         <span class="alert-row-prodotto">${a.nomeProdotto ?? '—'}</span>
         <span class="alert-row-colore">${sottotitolo || a.note || ''}</span>
       </div>
-      <span class="alert-row-sett" style="font-size:.7rem;color:var(--text-muted);font-weight:400">${etichettaLivello}</span>
+      <span class="alert-row-sett" style="font-size:.75rem;color:var(--text-muted);font-weight:400">${etichettaLivello}</span>
       <i class="fas fa-chevron-right alert-row-chevron"></i>
     </div>
     <div class="alert-row-detail hidden">

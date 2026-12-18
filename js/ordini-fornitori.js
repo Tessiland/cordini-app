@@ -17,6 +17,7 @@ export function initOrdiniFornitori(firestoreDb) {
   document.getElementById('list-proposte').addEventListener('click', gestisciClickProposte);
   document.getElementById('list-storico').addEventListener('click', gestisciClickStorico);
   document.getElementById('list-storico').addEventListener('change', gestisciChangeStorico);
+  document.getElementById('list-chiusi').addEventListener('click', gestisciClickStorico);
   document.getElementById('copy-email-btn').addEventListener('click', copiaTestoEmail);
   document.getElementById('collega-output-btn').addEventListener('click', selezionaCartellaOutput);
 
@@ -335,14 +336,29 @@ function caricaStorico() {
   }, err => console.error("Errore storico ordini:", err));
 }
 
+// Un ordine è chiuso quando tutte le sue righe sono arrivate. Finché ne manca una resta «In arrivo».
+function ordineChiuso(ordine) {
+  const prodotti = ordine.prodotti ?? [];
+  return prodotti.length > 0 && prodotti.every(p => p.ricevuto);
+}
+
+// Due elenchi (lotto B): «In arrivo» e «Chiusi». Prima stavano insieme sotto «Storico», e quelli chiusi
+// (12 su 14) coprivano i due su cui c'era da fare qualcosa.
 function renderStorico() {
-  const container = document.getElementById('list-storico');
-  if (ordiniStorico.length === 0) {
-    container.innerHTML = '<p class="empty-state">Nessun ordine attivo.</p>';
-    return;
+  const elenchi = [
+    ['list-storico', 'ordini-conta-arrivo', ordiniStorico.filter(o => !ordineChiuso(o)), 'Nessun ordine in arrivo.'],
+    ['list-chiusi',  'ordini-conta-chiusi', ordiniStorico.filter(ordineChiuso),          'Nessun ordine chiuso.'],
+  ];
+  for (const [idElenco, idConta, ordini, vuoto] of elenchi) {
+    const container = document.getElementById(idElenco);
+    document.getElementById(idConta).textContent = ordini.length ? `(${ordini.length})` : '';
+    if (ordini.length === 0) {
+      container.innerHTML = `<p class="empty-state">${vuoto}</p>`;
+      continue;
+    }
+    container.innerHTML = '';
+    ordini.forEach(o => container.appendChild(creaCardStorico(o)));
   }
-  container.innerHTML = '';
-  ordiniStorico.forEach(o => container.appendChild(creaCardStorico(o)));
 }
 
 function creaCardStorico(ordine) {
@@ -351,7 +367,7 @@ function creaCardStorico(ordine) {
     : '—';
 
   const prodotti       = ordine.prodotti ?? [];
-  const tuttiRicevuti  = prodotti.length > 0 && prodotti.every(p => p.ricevuto);
+  const tuttiRicevuti  = ordineChiuso(ordine);
 
   const prodottiHtml = prodotti.map((p, i) => {
     const dataFmt = p.dataSpedizione
@@ -393,7 +409,7 @@ function creaCardStorico(ordine) {
         <div class="storico-fornitore">${ordine.idFornitore}</div>
         <div class="storico-data">del ${data}</div>
       </div>
-      <button class="btn-ghost btn-sm btn-ghost-danger cancella-ordine-btn" data-id="${ordine.id}">
+      <button class="btn-ghost btn-sm cancella-ordine-btn" data-id="${ordine.id}" title="Cancella ordine" aria-label="Cancella ordine">
         <i class="fas fa-trash"></i>
       </button>
     </div>

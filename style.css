@@ -9,6 +9,10 @@
   --bg-card:      #1E293B;
   --bg-elevated:  #263347;
   --bg-input:     #0B1120;
+  /* Usati dal palmare (i quattro riquadri del prelievo), dal menu e dalla finestra «Aggiungi partita», ma mai definiti da maggio:
+     quei riquadri erano trasparenti (lotto B). «--surface», usato solo negli Alert, resta com'è. */
+  --surface-1:    var(--bg-card);
+  --surface-2:    var(--bg-elevated);
 
   --accent:       #38BDF8;
   --accent-dim:   rgba(56, 189, 248, 0.12);
@@ -160,7 +164,7 @@ textarea {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   padding: 0.625rem 0.875rem;
   width: 100%;
   outline: none;
@@ -184,7 +188,7 @@ select {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   padding: 0.625rem 2.25rem 0.625rem 0.875rem;
   width: 100%;
   outline: none;
@@ -202,7 +206,7 @@ textarea { resize: vertical; min-height: 72px; }
 
 input[type="file"] {
   color: var(--text-secondary);
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   padding: 0.5rem 0;
   width: 100%;
 }
@@ -335,11 +339,11 @@ input[type="file"] {
 .btn-icon:hover { color: var(--text-primary); background: var(--bg-elevated); }
 
 /* action buttons inside cards */
-.action-btn-edit  { color: var(--text-muted); font-size: 0.8rem; }
+.action-btn-edit  { color: var(--text-secondary); font-size: 0.875rem; }
 .action-btn-edit:hover  { color: var(--accent); }
-.action-btn-del   { color: var(--text-muted); font-size: 0.8rem; }
+.action-btn-del   { color: var(--text-secondary); font-size: 0.875rem; }
 .action-btn-del:hover   { color: var(--danger); }
-.action-btn-unfreeze    { color: var(--text-muted); font-size: 0.8rem; }
+.action-btn-unfreeze    { color: var(--text-secondary); font-size: 0.875rem; }
 .action-btn-unfreeze:hover { color: var(--accent); }
 
 /* ================================================================
@@ -386,7 +390,7 @@ input[type="file"] {
 }
 
 #user-email-display {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-secondary);
   max-width: 130px;
   overflow: hidden;
@@ -459,6 +463,8 @@ input[type="file"] {
   font-weight: 700;
 }
 
+.tab-conta { font-weight: 500; opacity: .8; }
+
 .tab-content { display: none; }
 .tab-content.active { display: block; }
 
@@ -479,74 +485,93 @@ input[type="file"] {
 .product-list {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  gap: 0.375rem;
 }
 
+/* Elenco compatto (lotto B): una riga per filato al posto della scheda grande (erano 89 schede, 24 schermate sul telefono).
+   I pezzi sono gli stessi di prima, messi in griglia: nome e codice, fornitore, i tre numeri, più e meno, matita e cestino. */
 .product-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "nome    comandi"
+    "forn    comandi"
+    "conti   piumeno"
+    "bollini bollini";
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+  align-items: center;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-left: 3px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1rem;
-  transition: border-color var(--ease), transform var(--ease);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.75rem;
+  transition: border-color var(--ease);
 }
 
-.product-card:active { transform: scale(0.99); }
 .product-card.status-ok      { border-left-color: var(--success); }
 .product-card.status-warning { border-left-color: var(--warning); }
 .product-card.status-low     { border-left-color: var(--danger); }
 
-.product-card-top {
+.product-card-top { display: contents; }
+.product-card-top > div:first-child {
+  grid-area: nome;
+  min-width: 0;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.375rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
 }
 
 .product-card-title {
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.01em;
 }
 
 .product-card-code {
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--warning);
   font-family: 'Courier New', monospace;
-  margin-top: 0.15rem;
 }
 
 .product-card-controls {
+  grid-area: comandi;
   display: flex;
-  gap: 0.25rem;
+  gap: 0.125rem;
   flex-shrink: 0;
 }
+.product-card-controls .btn-icon { width: 40px; height: 40px; }
+.product-card-controls .action-btn-del { margin-left: 0.5rem; }   /* il cestino staccato dalla matita */
 
 .product-card-supplier {
+  grid-area: forn;
   font-size: 0.75rem;
   color: var(--text-secondary);
-  margin-bottom: 0.875rem;
 }
 
 .product-card-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-  margin-bottom: 0.875rem;
+  grid-area: conti;
+  display: flex;
+  gap: 0.375rem;
+  min-width: 0;
 }
 
+/* sul telefono i tre numeri si stringono per lasciare posto a più e meno; sul computer hanno la loro larghezza */
 .stat-box {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 76px;
   background: var(--bg-base);
   border-radius: var(--radius-sm);
-  padding: 0.5rem 0.375rem;
+  padding: 0.3rem 0.125rem;
   text-align: center;
 }
 
 .stat-value {
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -557,21 +582,38 @@ input[type="file"] {
 .stat-value.danger  { color: var(--danger); }
 
 .stat-label {
-  font-size: 0.6rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.1;
+  margin-top: 0.2rem;
 }
 
 .product-card-qty {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
+  grid-area: piumeno;
+  display: flex;
+  gap: 0.375rem;
+  justify-self: end;
+}
+
+.product-card .tag-row { grid-area: bollini; margin-top: 0.125rem; }
+
+@media (min-width: 768px) {
+  .product-card {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+      "nome    conti piumeno comandi"
+      "forn    conti piumeno comandi"
+      "bollini conti piumeno comandi";
+    row-gap: 0.125rem;
+  }
+  .product-card-top > div:first-child { align-self: end; }
+  .product-card-supplier { align-self: start; }
+  .stat-box { flex: 0 0 62px; padding: 0.3rem 0.375rem; }
 }
 
 .qty-btn {
-  height: 42px;
+  width: 48px;
+  height: 40px;
   border-radius: var(--radius-sm);
   font-size: 1.375rem;
   font-weight: 600;
@@ -608,7 +650,7 @@ input[type="file"] {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-size: 0.67rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
@@ -634,7 +676,7 @@ input[type="file"] {
 }
 
 .alert-section-title {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
   text-transform: uppercase;
@@ -688,7 +730,7 @@ input[type="file"] {
   gap: 0.25rem;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -739,13 +781,13 @@ input[type="file"] {
 }
 
 .message-author {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: var(--text-secondary);
 }
 
 .message-date {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -795,7 +837,7 @@ input[type="file"] {
   align-items: center;
   gap: 0.75rem;
   color: var(--accent);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -848,7 +890,7 @@ input[type="file"] {
 
 .btn-msg {
   font-family: inherit;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 600;
   border-radius: 8px;
   padding: 0.375rem 0.75rem;
@@ -874,7 +916,7 @@ input[type="file"] {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--success);
 }
@@ -895,7 +937,7 @@ input[type="file"] {
 }
 
 .upload-card h3 {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
   text-transform: uppercase;
@@ -942,7 +984,7 @@ input[type="file"] {
 }
 
 .accordion-date {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: 0.1rem;
 }
@@ -977,7 +1019,7 @@ thead th {
   text-align: left;
   padding: 0.625rem 0.75rem;
   color: var(--text-muted);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -1016,7 +1058,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .supplier-order-header h3 {
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1042,8 +1084,8 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   gap: 0.5rem;
 }
 
-.order-history-title { font-size: 0.9rem; font-weight: 600; }
-.order-history-date  { font-size: 0.72rem; color: var(--text-muted); margin-top: 0.15rem; }
+.order-history-title { font-size: 0.875rem; font-weight: 600; }
+.order-history-date  { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.15rem; }
 
 .order-history-actions { display: flex; gap: 0.375rem; flex-shrink: 0; }
 
@@ -1085,7 +1127,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   right: 3px;
   background: var(--danger);
   color: #fff;
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 800;
   min-width: 16px;
   height: 16px;
@@ -1137,7 +1179,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   padding: 0.5rem 0.25rem;
   position: relative;
   color: var(--text-muted);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -1235,7 +1277,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
    BOTTOM NAV — 6 items adjustment
 ================================================================ */
 .bottom-nav:has(.nav-item:nth-child(6)) .nav-item {
-  font-size: 0.55rem;
+  font-size: 0.75rem;
 }
 .bottom-nav:has(.nav-item:nth-child(6)) .nav-item i {
   font-size: 1rem;
@@ -1266,7 +1308,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .catalogo-card-nome {
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -1279,14 +1321,14 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .catalogo-meta-item {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-secondary);
   display: flex;
   align-items: center;
   gap: 0.25rem;
 }
 
-.catalogo-meta-item i { color: var(--text-muted); font-size: 0.65rem; }
+.catalogo-meta-item i { color: var(--text-muted); font-size: 0.75rem; }
 
 .catalogo-composizione {
   background: var(--bg-base);
@@ -1295,7 +1337,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .catalogo-composizione-title {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
   text-transform: uppercase;
@@ -1325,7 +1367,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .componente-nome {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--text-primary);
   min-width: 0;
   flex: 2;
@@ -1355,7 +1397,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .componenti-label {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-muted);
   text-transform: uppercase;
@@ -1426,7 +1468,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 
 /* Hint testo originale nel form */
 .pf-colore-hint {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--warning);
   background: rgba(251, 191, 36, 0.08);
   border: 1px solid rgba(251, 191, 36, 0.25);
@@ -1446,7 +1488,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
@@ -1457,7 +1499,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 
 /* Multicolore — breakdown nella riga prodotto */
 .pf-mix {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: 0.125rem;
   display: block;
@@ -1538,7 +1580,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .pf-fornitore-count {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: 0.1rem;
 }
@@ -1592,13 +1634,13 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .pf-tipologia-count {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
 .pf-tipologia-chevron {
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   transition: transform var(--ease);
 }
 
@@ -1634,7 +1676,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .pf-color-sub {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: 0.1rem;
 }
@@ -1651,7 +1693,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .pf-color-stock.danger  { color: var(--danger); }
 
 .pf-color-unit {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   display: block;
   text-align: right;
@@ -1659,10 +1701,11 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 
 .pf-color-actions {
   display: flex;
-  gap: 0.375rem;
+  gap: 0.25rem;
   align-items: center;
   flex-shrink: 0;
 }
+.pf-color-actions .pf-qty-btn.plus { margin-right: 0.25rem; }
 
 /* Mobile: azioni PF su riga separata */
 @media (max-width: 480px) {
@@ -1687,8 +1730,8 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .pf-qty-btn {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-sm);
   font-size: 1.125rem;
   font-weight: 600;
@@ -1713,10 +1756,10 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .pf-qty-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .pf-row-menu {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  width: 28px;
-  height: 28px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1725,12 +1768,72 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 .pf-row-menu:hover { color: var(--text-primary); background: var(--bg-elevated); }
 
+/* Menu «⋯» della riga: rettifica, archivia, cancella (lotto B e C1). Uno solo nella pagina, messo accanto al pulsante toccato. */
+.pf-altro-menu {
+  position: fixed;
+  z-index: 190;
+  min-width: 230px;
+  padding: 0.25rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+.pf-altro-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  text-align: left;
+}
+.pf-altro-menu button i { width: 1.1rem; text-align: center; color: var(--text-secondary); }
+.pf-altro-menu button small { margin-left: auto; padding-left: 0.75rem; font-size: 0.75rem; color: var(--text-secondary); }
+.pf-altro-menu button:hover { background: var(--bg-elevated); }
+.pf-altro-menu button.pericolo { color: var(--danger); margin-top: 0.25rem; border-top: 1px solid var(--border-soft); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.pf-altro-menu button.pericolo i { color: var(--danger); }
+
+/* Finestra «Quante rocche?»: carico, prelievo, rettifica (lotto C1) */
+.rocche-prodotto {
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.rocche-nota {
+  margin-bottom: 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.rocche-quante {
+  font-size: 1.5rem !important;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+.rocche-anteprima {
+  min-height: 1.5rem;
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-primary);
+}
+
 .pf-aggiungi-partita-link {
   display: inline-flex;
   align-items: center;
   gap: .25rem;
   margin-top: .3rem;
-  font-size: .68rem;
+  font-size: 0.75rem;
   color: var(--accent);
   opacity: .65;
   background: none;
@@ -1769,12 +1872,12 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   margin-bottom: .75rem;
 }
 .alert-card-nome {
-  font-size: .9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-primary);
 }
 .alert-card-forn {
-  font-size: .72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: .1rem;
 }
@@ -1784,9 +1887,9 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   margin-top: .25rem;
 }
 
-.alert-badge-rosso   { background: var(--danger-dim);  color: var(--danger);  font-size: .7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; flex-shrink: 0; }
-.alert-badge-arancio { background: var(--warning-dim); color: var(--warning); font-size: .7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; flex-shrink: 0; }
-.alert-badge-info    { background: var(--accent-dim);  color: var(--accent);  font-size: .7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; flex-shrink: 0; }
+.alert-badge-rosso   { background: var(--danger-dim);  color: var(--danger);  font-size: 0.75rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; flex-shrink: 0; }
+.alert-badge-arancio { background: var(--warning-dim); color: var(--warning); font-size: 0.75rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; flex-shrink: 0; }
+.alert-badge-info    { background: var(--accent-dim);  color: var(--accent);  font-size: 0.75rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; flex-shrink: 0; }
 
 .alert-metriche {
   display: grid;
@@ -1803,19 +1906,19 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   gap: .1rem;
 }
 .alert-metrica-label {
-  font-size: .65rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: .05em;
 }
 .alert-metrica-val {
-  font-size: .85rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-primary);
 }
 .alert-metrica-val.nd { color: var(--text-muted); font-weight: 400; font-style: italic; }
-.alert-metrica-sett  { font-size: .7rem; color: var(--text-secondary); }
-.alert-metrica-hint  { font-size: .65rem; color: var(--text-muted); }
+.alert-metrica-sett  { font-size: 0.75rem; color: var(--text-secondary); }
+.alert-metrica-hint  { font-size: 0.75rem; color: var(--text-muted); }
 .alert-metrica-totale.rosso   .alert-metrica-val { color: var(--danger); }
 .alert-metrica-totale.arancio .alert-metrica-val { color: var(--warning); }
 
@@ -1835,7 +1938,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .conflitto-rapporto {
   background: var(--warning);
   color: #000;
-  font-size: .65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 1px 4px;
   border-radius: 3px;
@@ -1869,25 +1972,13 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
     padding: 1.5rem;
   }
 
-  .product-list {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    align-items: start;
-  }
-
   .bottom-nav {
     left: 50%;
     transform: translateX(-50%);
-    max-width: 580px;
+    max-width: 640px;   /* (era 580: con le scritte a 12 px le sei voci si toccavano) */
     border-left: 1px solid var(--border);
     border-right: 1px solid var(--border);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-}
-
-@media (min-width: 1024px) {
-  .product-list {
-    grid-template-columns: repeat(3, 1fr);
   }
 }
 
@@ -1915,7 +2006,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .ordine-card-header:hover { background: var(--bg-elevated); }
 
 .ordine-header-main { flex: 1; min-width: 0; }
-.ordine-numero { font-weight: 600; font-size: .9rem; color: var(--text-primary); }
+.ordine-numero { font-weight: 600; font-size: 0.875rem; color: var(--text-primary); }
 .ordine-meta   { font-size: .75rem; color: var(--text-secondary); margin-top: .125rem; }
 
 .ordine-header-right {
@@ -1941,7 +2032,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 
 /* Stato badge */
 .badge-stato {
-  font-size: .6rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: .04em;
   padding: .15rem .45rem;
@@ -1976,7 +2067,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 .ordine-items-header {
-  font-size: .7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
@@ -1994,29 +2085,29 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .ordine-item-row.spuntato { opacity: .55; }
 
 .ordine-item-nome {
-  font-size: .82rem;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--text-primary);
   line-height: 1.3;
 }
 .ordine-item-sku {
-  font-size: .7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: .1rem;
 }
 .ordine-item-ubicazione {
-  font-size: .68rem;
+  font-size: 0.75rem;
   color: var(--accent);
   margin-top: .15rem;
 }
 .ordine-item-ubicazione .fa-location-dot {
-  font-size: .6rem;
+  font-size: 0.75rem;
   margin-right: .15rem;
 }
 
 .col-richiesta, .col-disponibile, .col-azione {
   text-align: center;
-  font-size: .85rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -2027,11 +2118,11 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .stock-na    { color: var(--text-muted); font-size: .75rem; }
 
 /* Check fatto */
-.ordine-check-done { color: var(--success); font-size: 1.1rem; }
+.ordine-check-done { color: var(--success); font-size: 1.125rem; }
 
 /* Badges */
 .badge-parziale {
-  font-size: .6rem;
+  font-size: 0.75rem;
   font-weight: 700;
   background: var(--warning-dim);
   color: var(--warning);
@@ -2040,7 +2131,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   letter-spacing: .03em;
 }
 .badge-da-produrre {
-  font-size: .6rem;
+  font-size: 0.75rem;
   font-weight: 700;
   background: var(--danger-dim);
   color: var(--danger);
@@ -2056,6 +2147,16 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   margin-left: auto;
 }
 .btn-ghost-danger:hover { background: var(--danger-dim) !important; }
+
+/* Cestino dell'ordine (lotto B): era rosso, il pulsante più visibile della scheda. Ora è grigio e diventa rosso solo sotto il dito. */
+.cancella-ordine-btn { margin-left: auto; color: var(--text-secondary); min-width: 40px; min-height: 40px; justify-content: center; }
+.cancella-ordine-btn:hover { color: var(--danger); background: var(--danger-dim); border-color: rgba(239,68,68,.3); }
+
+/* Un ordine chiuso non ha più date da scrivere */
+.ordine-storico-card.completato .storico-bulk-date { display: none; }
+
+/* I campi data sul fondo scuro: icona del calendario chiara (prima nelle proposte il campo era bianco) */
+input[type="date"] { color-scheme: dark; }
 
 /* Bottone spunta */
 .btn-spunta {
@@ -2095,7 +2196,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 
 .proposta-fornitore {
   font-weight: 600;
-  font-size: .9rem;
+  font-size: 0.875rem;
   color: var(--text-primary);
 }
 
@@ -2107,11 +2208,11 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .proposta-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: .83rem;
+  font-size: 0.875rem;
 }
 .proposta-table th {
   color: var(--text-muted);
-  font-size: .7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .05em;
@@ -2132,7 +2233,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   padding: .25rem .4rem;
-  font-size: .78rem;
+  font-size: 0.8rem;
   font-family: var(--font);
   width: 8.5rem;
 }
@@ -2142,12 +2243,12 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   padding: .25rem .4rem;
-  font-size: .83rem;
+  font-size: 0.875rem;
   width: 4.5rem;
 }
 .congela-btn {
   color: var(--text-muted);
-  font-size: .85rem;
+  font-size: 0.875rem;
   width: 28px;
   height: 28px;
   display: flex;
@@ -2181,7 +2282,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   flex-wrap: wrap;
 }
 .proposta-data-label {
-  font-size: .78rem;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -2191,7 +2292,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   padding: .25rem .5rem;
-  font-size: .82rem;
+  font-size: 0.875rem;
   font-family: var(--font);
 }
 
@@ -2221,7 +2322,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 
 .storico-fornitore {
   font-weight: 600;
-  font-size: .9rem;
+  font-size: 0.875rem;
   color: var(--text-primary);
 }
 .storico-data {
@@ -2242,7 +2343,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   gap: .75rem;
   padding: .4rem 0;
   border-bottom: 1px solid var(--border-soft);
-  font-size: .83rem;
+  font-size: 0.875rem;
 }
 .storico-item:last-child { border-bottom: none; }
 .storico-item.ricevuto { opacity: .5; }
@@ -2292,11 +2393,13 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   background: var(--bg-elevated);
 }
 .storico-consegna-label {
-  font-size: .78rem;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   white-space: nowrap;
 }
-.storico-data-default {
+.storico-data-default,
+.proposta-data-default,
+.row-data-consegna {
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -2329,7 +2432,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 .storico-prodotto-data:disabled { opacity: .4; }
 .storico-consegna-fmt {
-  font-size: .72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--accent);
 }
@@ -2362,11 +2465,11 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   margin-bottom: .3rem;
 }
 .desc-item-nome {
-  font-size: .85rem;
+  font-size: 0.875rem;
   color: var(--accent);
 }
 .desc-item-text {
-  font-size: .78rem;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   line-height: 1.5;
 }
@@ -2544,7 +2647,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 ================================================================ */
 .guida-btn {
   color: var(--text-muted);
-  font-size: 1.1rem;
+  font-size: 1.125rem;
   background: none;
   border: none;
   cursor: pointer;
@@ -2559,7 +2662,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 
 .guida-sezione { margin-bottom: 1.25rem; }
 .guida-sezione-label {
-  font-size: .65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .08em;
@@ -2579,14 +2682,14 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   display: flex;
   align-items: flex-start;
   gap: .6rem;
-  font-size: .83rem;
+  font-size: 0.875rem;
   color: var(--text-secondary);
   line-height: 1.5;
 }
 .guida-step-num {
   background: var(--accent);
   color: #0f172a;
-  font-size: .65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   min-width: 1.25rem;
   height: 1.25rem;
@@ -2610,7 +2713,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   display: flex;
   align-items: flex-start;
   gap: .6rem;
-  font-size: .82rem;
+  font-size: 0.875rem;
   color: var(--text-secondary);
   line-height: 1.45;
   padding: .35rem .5rem;
@@ -2683,7 +2786,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   color: var(--text-secondary);
 }
 .pf-colore-group-count {
-  font-size: .7rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
@@ -2706,7 +2809,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .tag-prima-partita {
   background: var(--accent);
   color: #0f172a;
-  font-size: .55rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 3px;
@@ -2740,7 +2843,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 
 /* pin manuale */
-.alert-row-pin { font-size: .85rem; flex-shrink: 0; }
+.alert-row-pin { font-size: 0.875rem; flex-shrink: 0; }
 
 .alert-rows { display: flex; flex-direction: column; gap: 0; }
 
@@ -2775,17 +2878,17 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   font-size: .8rem; font-weight: 600; color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.alert-row-colore { font-size: .7rem; color: var(--text-muted); }
+.alert-row-colore { font-size: 0.75rem; color: var(--text-muted); }
 
 .alert-row-sett {
-  font-size: .78rem; font-weight: 700; flex-shrink: 0;
+  font-size: 0.8rem; font-weight: 700; flex-shrink: 0;
   min-width: 4.5rem; text-align: right;
 }
 .sett-rosso   { color: var(--danger); }
 .sett-arancio { color: var(--warning); }
 
 .alert-row-warn    { font-size: .75rem; color: var(--warning); flex-shrink: 0; }
-.alert-row-chevron { font-size: .65rem; color: var(--text-muted); flex-shrink: 0; transition: transform .2s ease; }
+.alert-row-chevron { font-size: 0.75rem; color: var(--text-muted); flex-shrink: 0; transition: transform .2s ease; }
 
 .alert-row-detail {
   padding: .5rem .75rem .75rem 1.5rem;
@@ -2798,8 +2901,8 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   margin-bottom: .4rem;
 }
 .alert-detail-item { display: flex; flex-direction: column; }
-.alert-detail-label { font-size: .62rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
-.alert-detail-val   { font-size: .78rem; color: var(--text-secondary); }
+.alert-detail-label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
+.alert-detail-val   { font-size: 0.8rem; color: var(--text-secondary); }
 
 /* ── Alert dashboard — corsie ─────────────────────────────────── */
 .alert-corsia { margin-bottom: 1rem; }
@@ -2825,14 +2928,14 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .alert-corsia-header.manuale::before { background: var(--text-muted); }
 
 .alert-corsia-titolo {
-  font-size: .7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .05em;
   color: var(--text-secondary);
 }
 .alert-corsia-count {
-  font-size: .62rem;
+  font-size: 0.75rem;
   font-weight: 700;
   background: var(--bg-elevated);
   color: var(--text-secondary);
@@ -2848,7 +2951,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .sett-monitor { color: var(--monitor); }
 
 .alert-row-tag {
-  font-size: .62rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -2881,16 +2984,16 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   padding: .35rem 0;
   cursor: pointer;
   user-select: none;
-  font-size: .7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 .alert-cassetto-chevron {
-  font-size: .55rem;
+  font-size: 0.75rem;
   transition: transform .2s ease;
 }
 .alert-cassetto-count {
-  font-size: .62rem;
+  font-size: 0.75rem;
   font-weight: 700;
   background: var(--bg-elevated);
   color: var(--text-muted);
@@ -2906,7 +3009,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   padding-top: .75rem;
 }
 .pf-archivio-section h4 {
-  font-size: .78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
@@ -2922,12 +3025,12 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   opacity: .7;
 }
 .pf-archivio-nome {
-  font-size: .82rem;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--text-secondary);
 }
 .pf-archivio-meta {
-  font-size: .72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   display: flex;
   gap: .5rem;
@@ -2943,7 +3046,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   border-bottom: 1px dashed var(--text-muted);
   padding-bottom: 1px;
 }
-.qty-edit-icon { font-size: .65rem; color: var(--text-muted); }
+.qty-edit-icon { font-size: 0.75rem; color: var(--text-muted); }
 .qty-edit-input {
   width: 4.5rem;
   text-align: center;
@@ -2952,7 +3055,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   border: 1px solid var(--accent);
   border-radius: 4px;
   padding: 2px 6px;
-  font-size: .85rem;
+  font-size: 0.875rem;
 }
 
 /* ── Storico movimenti PF ───────────────────────────────────── */
@@ -2965,7 +3068,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   padding: .45rem .6rem;
 }
 .storico-mov-header {
-  font-size: .68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
@@ -2979,7 +3082,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .storico-mov-row:last-child { border-bottom: none; }
 .storico-mov-data {
   color: var(--text-muted);
-  font-size: .72rem;
+  font-size: 0.75rem;
   line-height: 1.4;
 }
 .storico-mov-prodotto {
@@ -2993,12 +3096,12 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 }
 .storico-mov-nota {
   display: block;
-  font-size: .68rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   font-weight: 400;
 }
 .storico-mov-tipo {
-  font-size: .68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: .15rem .4rem;
   border-radius: 4px;
@@ -3011,14 +3114,14 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .storico-mov-qty {
   font-weight: 700;
   text-align: right;
-  font-size: .82rem;
+  font-size: 0.875rem;
 }
 .storico-mov-qty.pos { color: var(--success); }
 .storico-mov-qty.neg { color: var(--danger); }
 .storico-mov-dopo {
   color: var(--text-secondary);
   text-align: right;
-  font-size: .78rem;
+  font-size: 0.8rem;
 }
 .storico-mov-dopo small { color: var(--text-muted); }
 .storico-mov-operatore {
@@ -3033,7 +3136,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   .storico-mov-header,
   .storico-mov-row {
     grid-template-columns: 4rem 1fr 4rem 2.5rem 4rem 5.5rem;
-    font-size: .72rem;
+    font-size: 0.75rem;
     gap: .3rem;
   }
 }
@@ -3051,7 +3154,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   border-bottom: 2px solid transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: .82rem;
+  font-size: 0.875rem;
   font-weight: 500;
   padding: .4rem .75rem .5rem;
   margin-bottom: -1px;
@@ -3081,7 +3184,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
 .esistenze-table thead th {
   background: var(--bg-elevated);   /* (era var(--surface-2), mai definita: l'intestazione fissa era trasparente e le righe ci passavano sotto) */
   color: var(--text-muted);
-  font-size: .68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .05em;
@@ -3113,7 +3216,7 @@ tbody tr.row-done td   { color: var(--text-muted); text-decoration: line-through
   border: none;
   border-radius: var(--radius-sm);
   padding: .35rem .75rem;
-  font-size: .78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
@@ -3153,7 +3256,7 @@ body.picking-active { overflow: hidden; }
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: .82rem;
+  font-size: 0.875rem;
   font-weight: 600;
   padding: .35rem .65rem;
   cursor: pointer;
@@ -3162,7 +3265,7 @@ body.picking-active { overflow: hidden; }
 .picking-header-exit-btn:active { opacity: .7; }
 .picking-ordine-label {
   flex: 1;
-  font-size: .95rem;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -3218,7 +3321,7 @@ body.picking-active { overflow: hidden; }
   margin-bottom: .35rem;
 }
 .picking-item-sku-label {
-  font-size: .65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .05em;
@@ -3228,13 +3331,13 @@ body.picking-active { overflow: hidden; }
   border-radius: 4px;
   flex-shrink: 0;
 }
-.picking-item-sku { font-family: monospace; font-size: .9rem; color: var(--text-primary); }
+.picking-item-sku { font-family: monospace; font-size: 0.875rem; color: var(--text-primary); }
 .picking-item-sep { color: var(--border); font-size: .8rem; }
-.picking-item-loc-icon { color: var(--accent); font-size: .82rem; }
-.picking-item-ubicazione-val { color: var(--accent); font-weight: 700; font-size: .9rem; }
+.picking-item-loc-icon { color: var(--accent); font-size: 0.875rem; }
+.picking-item-ubicazione-val { color: var(--accent); font-weight: 700; font-size: 0.875rem; }
 .picking-item-scan-info {
   margin-top: .875rem;
-  font-size: .82rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-primary);
   border-top: 1px solid var(--border);
@@ -3271,7 +3374,7 @@ body.picking-active { overflow: hidden; }
   margin-bottom: .25rem;
 }
 .picking-confirm-riepilogo {
-  font-size: .95rem;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--accent);
   text-align: center;
@@ -3286,7 +3389,7 @@ body.picking-active { overflow: hidden; }
   padding: 1.5rem 1rem;
 }
 .picking-mode-title {
-  font-size: .85rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-secondary);
   text-align: center;
@@ -3301,7 +3404,7 @@ body.picking-active { overflow: hidden; }
   border: none;
   border-radius: var(--radius);
   padding: 1rem;
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
   display: flex;
@@ -3327,7 +3430,7 @@ body.picking-active { overflow: hidden; }
   display: flex;
   align-items: center;
   gap: .5rem;
-  font-size: .85rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: #7c3aed;
 }
@@ -3359,7 +3462,7 @@ body.picking-active { overflow: hidden; }
 }
 .picking-hid-capture::placeholder {
   color: rgba(124, 58, 237, 0.5);
-  font-size: .78rem;
+  font-size: 0.8rem;
   letter-spacing: .05em;
 }
 .picking-hid-capture:focus {
@@ -3398,7 +3501,7 @@ body.picking-active { overflow: hidden; }
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   padding: .6rem 1rem;
-  font-size: .82rem;
+  font-size: 0.875rem;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -3439,7 +3542,7 @@ body.picking-active { overflow: hidden; }
 .picking-confirm-qty-row { text-align: center; margin-bottom: 1rem; }
 .picking-confirm-qty-label {
   display: block;
-  font-size: .78rem;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   margin-bottom: .4rem;
 }
@@ -3461,7 +3564,7 @@ body.picking-active { overflow: hidden; }
 }
 .picking-confirm-pz { font-size: 1rem; color: var(--text-secondary); }
 .picking-confirm-hint {
-  font-size: .72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: .4rem;
 }
@@ -3491,7 +3594,7 @@ body.picking-active { overflow: hidden; }
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   padding: .6rem;
-  font-size: .85rem;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
@@ -3514,7 +3617,7 @@ body.picking-active { overflow: hidden; }
   z-index: 1010;
   white-space: nowrap;
 }
-.picking-success-icon { font-size: 1.4rem; }
+.picking-success-icon { font-size: 1.375rem; }
 
 /* Stato completato */
 .picking-done-wrap {
@@ -3530,12 +3633,12 @@ body.picking-active { overflow: hidden; }
   margin-bottom: 1rem;
 }
 .picking-done-title {
-  font-size: 1.4rem;
+  font-size: 1.375rem;
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: .4rem;
 }
-.picking-done-sub { font-size: .85rem; color: var(--text-secondary); }
+.picking-done-sub { font-size: 0.875rem; color: var(--text-secondary); }
 
 /* Distinta stampa — anomalia */
 .distinta-anomalia td { background: color-mix(in srgb, var(--warning) 8%, transparent); }
@@ -3547,7 +3650,7 @@ body.picking-active { overflow: hidden; }
   background: transparent;
   border: none;
   color: var(--text-primary);
-  font-size: 1.1rem;
+  font-size: 1.125rem;
   cursor: pointer;
   padding: .4rem .5rem;
   border-radius: var(--radius-sm);
@@ -3603,7 +3706,7 @@ body.picking-active { overflow: hidden; }
   flex-shrink: 0;
 }
 .side-nav-title {
-  font-size: .85rem;
+  font-size: 0.875rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .07em;
@@ -3623,7 +3726,7 @@ body.picking-active { overflow: hidden; }
   background: transparent;
   border: none;
   color: var(--text-secondary);
-  font-size: .95rem;
+  font-size: 1rem;
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -3632,7 +3735,7 @@ body.picking-active { overflow: hidden; }
   transition: background .15s, color .15s;
 }
 .side-nav-item i {
-  font-size: 1.1rem;
+  font-size: 1.125rem;
   width: 1.25rem;
   text-align: center;
   flex-shrink: 0;
@@ -3649,7 +3752,7 @@ body.picking-active { overflow: hidden; }
 .side-nav-badge {
   background: var(--danger);
   color: #fff;
-  font-size: .65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   min-width: 1.1rem;
   height: 1.1rem;
@@ -3692,7 +3795,7 @@ body.picking-active { overflow: hidden; }
   color: var(--danger);
   border-radius: var(--radius-sm);
   padding: .4rem .875rem;
-  font-size: .82rem;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;

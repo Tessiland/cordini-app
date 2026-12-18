@@ -203,7 +203,8 @@
         </div>
         <div class="tab-bar">
           <button class="tab-btn active" data-tab="proposte">Proposte</button>
-          <button class="tab-btn" data-tab="storico">Storico</button>
+          <button class="tab-btn" data-tab="storico">In arrivo <span id="ordini-conta-arrivo" class="tab-conta"></span></button>
+          <button class="tab-btn" data-tab="chiusi">Chiusi <span id="ordini-conta-chiusi" class="tab-conta"></span></button>
         </div>
 
         <!-- TAB Proposte -->
@@ -219,10 +220,17 @@
           </div>
         </div>
 
-        <!-- TAB Storico -->
+        <!-- TAB In arrivo: gli ordini con almeno una riga ancora da ricevere (lotto B: prima stavano insieme ai chiusi sotto «Storico») -->
         <div id="tab-storico" class="tab-content">
           <div id="list-storico">
-            <p class="empty-state">Nessun ordine attivo.</p>
+            <p class="empty-state">Nessun ordine in arrivo.</p>
+          </div>
+        </div>
+
+        <!-- TAB Chiusi: gli ordini arrivati per intero -->
+        <div id="tab-chiusi" class="tab-content">
+          <div id="list-chiusi">
+            <p class="empty-state">Nessun ordine chiuso.</p>
           </div>
         </div>
       </section>
@@ -548,10 +556,14 @@
             </label>
           </div>
         </div>
-        <div class="field-group">
-          <label for="pf-rocche">Quantità Rocche</label>
-          <input type="number" id="pf-rocche" value="0" min="0" required>
+        <div class="field-group" id="pf-rocche-group">
+          <label for="pf-rocche">Rocche di partenza</label>
+          <input type="number" id="pf-rocche" value="0" min="0" step="1" inputmode="numeric" required>
         </div>
+        <p id="pf-rocche-nota" class="rocche-nota hidden">
+          <i class="fas fa-circle-info"></i>
+          Le rocche non si cambiano da qui: sulla riga usa <b>+</b> per caricare, <b>−</b> per togliere e <b>⋯ → Rettifica</b> per correggere un conto sbagliato.
+        </p>
         <div class="field-group">
           <label for="pf-soglia">Soglia Avviso</label>
           <input type="number" id="pf-soglia" value="10" min="0" required>
@@ -706,6 +718,42 @@
         </div>
       </form>
     </div>
+  </div>
+
+  <!-- ===== MODAL ROCCHE: carico, prelievo, rettifica (lotto C1) ===== -->
+  <div id="modal-rocche" class="modal-overlay hidden">
+    <div class="modal-panel" style="max-width:420px;width:100%">
+      <div class="modal-header">
+        <h3 class="modal-title" id="rocche-titolo">Carico rocche</h3>
+        <button class="btn-icon modal-close" data-modal="modal-rocche">
+          <i class="fas fa-xmark"></i>
+        </button>
+      </div>
+      <form id="form-rocche" novalidate>
+        <p id="rocche-prodotto" class="rocche-prodotto"></p>
+        <p id="rocche-nota" class="rocche-nota hidden">
+          <i class="fas fa-circle-info"></i>
+          Usala se il conto è sbagliato, o per spostare rocche su un altro scaffale. Per le rocche che arrivano o che escono usa <b>+</b> e <b>−</b>.
+        </p>
+        <div class="field-group">
+          <label for="rocche-quante" id="rocche-domanda">Quante rocche?</label>
+          <input type="text" id="rocche-quante" class="rocche-quante" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="8">
+        </div>
+        <p id="rocche-anteprima" class="rocche-anteprima" aria-live="polite"></p>
+        <p id="rocche-errore" class="error-msg" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary modal-close" data-modal="modal-rocche">Annulla</button>
+          <button type="submit" id="rocche-conferma" class="btn-primary">Conferma</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Menu «⋯» della riga di un prodotto finito (uno solo, si sposta accanto al pulsante toccato) -->
+  <div id="pf-altro-menu" class="pf-altro-menu hidden" role="menu">
+    <button type="button" role="menuitem" data-voce="rettifica"><i class="fas fa-scale-balanced"></i> Rettifica <small>correggi il conto</small></button>
+    <button type="button" role="menuitem" data-voce="archivia"><i class="fas fa-ban"></i> Archivia <small>si può ripristinare</small></button>
+    <button type="button" role="menuitem" data-voce="cancella" class="pericolo"><i class="fas fa-trash"></i> Cancella <small>per sempre</small></button>
   </div>
 
   <!-- ===== MODAL STORICO MOVIMENTI ===== -->
